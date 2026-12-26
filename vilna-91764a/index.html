@@ -158,7 +158,7 @@ const G=[
 const F=[['','הכול'],['s','יפה בשלג'],['w','חם ובפנים'],['g','נוח לסבתא ולסבא'],['k','הכי כיף לילדים']];
 const D=[
 {k:'thu',n:'יום חמישי, 14.1',s:'נוחתים, אורות וארוחת ערב',a:[
-['','11:00','טסים. לעיר מגיעים בערך ב-17:00'],
+['','11:05','ממריאים מתל אביב. לעיר מגיעים בערך ב-17:00'],
 ['','17:00','עוצרים בבית, אוכלים משהו קטן ומתלבשים חם'],
 ['lumina','18:15','פארק האורות לומינה'],
 ['cathedral','20:00','ארוחת ערב במסעדה טובה, מזמינים מקום מראש']],
@@ -178,18 +178,26 @@ c:'כולם יחד כל היום. מי שמתעייף בפארק המים יכו
 ['toys','11:00','מוזיאון הצעצועים, ישר כשהוא נפתח'],
 ['oldtown','12:30','צהריים, רחוב פיליס וחצרות האוניברסיטה'],
 ['uzupis','14:00','רפובליקת אוז׳ופיס, כל עוד יש אור'],
-['rink','15:30','החלקה על הקרח בכיכר, וארוחת ערב']],
+['rink','15:30','החלקה על הקרח בכיכר, ואז ארוחת ערב מוקדמת'],
+['','18:30','בבית: אורזים, מתקלחים והולכים לישון מוקדם. קמים ב-03:00']],
 b:[['','09:00','שני הרכבים יוצאים לדרוסקינינקאי, כשעה וחצי נסיעה'],
 ['snowarena','10:30','סנואו ארנה: אבובים וגלישה למתחילים, ובית קפה למי שרק מסתכל'],
-['cablecar','13:30','צהריים, רכבל מעל היער וחוזרים'],
-['rink','17:00','חוזרים לכיכר העירייה: קרח, אורות וארוחת ערב']],
+['cablecar','13:00','צהריים, ורכבל מעל היער'],
+['','14:30','יוצאים חזרה'],
+['rink','16:00','ארוחת ערב מוקדמת בעיר, והחלקה על הקרח למי שעוד יש כוח'],
+['','18:30','בבית: אורזים, מתקלחים והולכים לישון מוקדם. קמים ב-03:00']],
 o:[['','בבוקר','בודקים איפה באמת יש שלג, ויוצאים לשם עד 09:00'],
 ['ignalina','10:30','איגנלינה, שם השלג נשאר הכי הרבה זמן. אם דווקא באניקשצ׳יי לבן, נוסעים לשביל שבין הצמרות'],
-['','14:30','יוצאים חזרה לפני שמחשיך'],
-['rink','17:00','כיכר העירייה: קרח, אורות וארוחת ערב']],
+['','14:00','יוצאים חזרה לפני שמחשיך'],
+['rink','16:00','ארוחת ערב מוקדמת בעיר, והחלקה על הקרח למי שעוד יש כוח'],
+['','18:30','בבית: אורזים, מתקלחים והולכים לישון מוקדם. קמים ב-03:00']],
 c:'רכב 1 מחזיר הביתה בצהריים את מי שרוצה לנוח. רכב 2 נשאר בעיר.',
 c2:'כולם נוסעים יחד, רכב אחרי רכב, ועוצרים פעם אחת בדרך.'},
-{k:'sun',n:'יום ראשון, 17.1',s:'אורזים וטסים',a:[['','בוקר','אריזה ונסיעה קצרה לשדה התעופה. לא קובעים שום דבר אחר']],c:'שני הרכבים מוחזרים בשדה.'}];
+{k:'sun',n:'יום ראשון, 17.1',s:'טיסה לפני הזריחה',a:[
+['','03:00','קמים. המזוודות כבר ארוזות ליד הדלת'],
+['','03:30','יוצאים לשדה התעופה, קרוב לבית. מפשירים שמשות לפני'],
+['','04:00','מחזירים את הרכבים ועושים צ׳ק-אין'],
+['','06:00','ממריאים הביתה']],c:'בודקים מראש איך מחזירים רכב ב-04:00 בלילה, ואם יש תיבה למפתחות.'}];
 const C=[['trakai','anjči','CC BY 2.0','Trakai island castle in winter.jpg'],['cathedral','Pofka','CC BY-SA 4.0','Vilnius Cathedral and its belfry in winter in 2022.jpg'],['oldtown','Diliff','CC BY-SA 3.0','Vilnius University Great Courtyard 1, Vilnius, Lithuania - Diliff.jpg'],['gediminas','Pofka','CC BY-SA 4.0',"Gediminas' Tower in Vilnius in winter in 2022 (2).jpg"],['uzupis','Abdeaitali','CC BY-SA 4.0','Angel of Užupis in Vilnius.jpg'],['synagogue','Suicasmo','CC BY-SA 4.0','Choral Synagogue in Vilnius 20180810.jpg'],['toys','Paqas','CC BY-SA 4.0','Senuju žaislu ekspozicija-muziejams.jpg'],['energy','Хомелка','CC BY-SA 3.0','Vilnius Energy and Technology Museum 62.JPG'],['tvtower','Nenea hartia','CC BY-SA 4.0','Views from Vilnius TV Tower (06.09.2022).06.jpg'],['market','Sdkb','CC BY-SA 4.0','Halės Market interior.jpg'],['kibinai','Pamfilyalı','CC BY-SA 4.0','Kibinai in Trakai.jpg'],['liepkalnis','Alga','CC BY-SA 4.0','Liepkalnis Winter Sports Centre.jpg'],['snowarena','Zairon','CC BY-SA 4.0','Druskininkai Skihalle Innen Lobby 3.jpg'],['cablecar','Zairon','CC BY-SA 4.0','Druskininkai Blick von der Seilbahn auf die anderen Gondeln 1.jpg'],['treetop','Rudaminas Simonas','CC BY-SA 4.0','Lajų takas saulei leidžiantis.jpg'],['shtetl','SobakaRU','CC BY-SA 4.0','Lost Shtetl Museum.jpg'],['vichy','DiscoverDuPage','CC BY 2.0','Mayan Adventure water slide ending.jpg'],['husky','KotaiB','CC BY-SA 4.0','Siberian Husky dog sled.jpg']];
 const all=G.flatMap(g=>g[2]),name=Object.fromEntries(all.map(p=>[p.id,p.t]));
 let S={p:[],d:{},wx:'snow',who:'',more:'',size:0},filt='';
