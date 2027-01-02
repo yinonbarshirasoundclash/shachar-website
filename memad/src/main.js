@@ -25,12 +25,13 @@ const SND={tap:()=>beep([620],'triangle',.07,.07),pop:()=>beep([520,780],'sine',
 function speak(t){if(!ST.snd||!D.voice||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.replace(/״/g,'').replace(/מ־/g,'מ '));u.lang='he-IL';u.rate=.92;const v=speechSynthesis.getVoices().find(v=>/^(he|iw)/i.test(v.lang));if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}}
 
 // ---- מנוע ----
+{let ok=false;try{const c=document.createElement('canvas');ok=!!c.getContext('webgl2')}catch(e){}if(!ok){ui.innerHTML='<div class="sheet"><h2>הממד הוא בתלת ממד, והדפדפן הזה לא מצליח להציג אותו</h2><p class="sm">אפשר לנסות דפדפן אחר או מכשיר אחר.</p></div>';throw new Error('no webgl2')}}
 const R=new T.WebGLRenderer({canvas:$('#c'),antialias:true,powerPreference:'high-performance'});R.toneMapping=T.NeutralToneMapping;R.toneMappingExposure=1.06;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFShadowMap;
 const cam=new T.PerspectiveCamera(42,1,.1,160);let W=1,Hh=1,dpr=Math.min(devicePixelRatio||1,2);
 const size=()=>{W=innerWidth;Hh=innerHeight;R.setPixelRatio(dpr);R.setSize(W,Hh,false);cam.aspect=W/Hh;cam.updateProjectionMatrix()};addEventListener('resize',size);size();
 const C={look:new T.Vector3(0,1,0),d:9,pitch:.5,yaw:0,ox:0,oy:0,tl:new T.Vector3(0,1,0),td:9,tp:.5,ty:0,snap:1};
 function camera(dt){const k=C.snap?1:1-Math.exp(-4.5*dt);C.snap=0;C.look.lerp(C.tl,k);C.d+=(C.td-C.d)*k;C.pitch+=(C.tp-C.pitch)*k;C.yaw+=(C.ty-C.yaw)*k;
-  const s=$('.sheet',ui);let ox=0,oy=0;if(s){const r=s.getBoundingClientRect();if(W>=820||Hh<=480)ox=-(W-r.left)/2;else oy=(Hh-s.offsetHeight>0?s.offsetHeight:0)/2}C.ox+=(ox-C.ox)*k;C.oy+=(oy-C.oy)*k;
+  const s=$('.sheet',ui);let ox=0,oy=0;if(s){const r=s.getBoundingClientRect();if(W>=820&&W>Hh||Hh<=480)ox=r.right/2;else oy=(Hh-s.offsetHeight>0?s.offsetHeight:0)/2}C.ox+=(ox-C.ox)*k;C.oy+=(oy-C.oy)*k;
   cam.setViewOffset(W,Hh,-C.ox,C.oy,W,Hh);const c=Math.cos(C.pitch);cam.position.set(C.look.x+Math.sin(C.yaw)*c*C.d,C.look.y+Math.sin(C.pitch)*C.d,C.look.z+Math.cos(C.yaw)*c*C.d);cam.lookAt(C.look)}
 // תמונות קטנות של ממדונים
 const TR=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});TR.setSize(144,144,false);TR.toneMapping=T.NeutralToneMapping;const TS=new T.Scene(),TC=new T.PerspectiveCamera(26,1,.1,30);TS.add(new T.HemisphereLight('#ffffff','#a99ad6',2.1));{const s=new T.DirectionalLight('#fff',2.1);s.position.set(2,4,5);TS.add(s)}
@@ -77,7 +78,7 @@ function tickHome(){const des=$('.design',ui);if(path.length){const p=path[0];me
   else if(des){const room=des.dataset.tab==='room',pet=des.dataset.tab==='pet';if(room){C.tl.set(-.1,1.6,-.4);C.td=fit(6.6);C.tp=.34;C.ty=.2}else{C.tl.set(me.pos.x-(pet?.35:0),.92,me.pos.z);C.td=fit(pet?3.3:2.5,3.1);C.tp=.13;C.ty=0}me.faceTo=des.dataset.tab==='k'?Math.PI-.55:Math.sin(time*.7)*.35}
   else{C.tl.set(.35,1.35,0);C.td=fit(6.9);C.tp=.34;C.ty=.16;me.faceTo=.15}}
 // מרחק מצלמה כך שרוחב w ייכנס למסך
-function fit(w,min=0){const s=$('.sheet',ui),side=s&&(W>=820||Hh<=480);const aw=side?s.getBoundingClientRect().left:W,ah=s&&!side?Hh-s.offsetHeight:Hh,t=Math.tan(cam.fov*Math.PI/360);return Math.max(w/2/(t*aw/Hh),(w*.62)/2/(t*ah/Hh),min)}
+function fit(w,min=0){const s=$('.sheet',ui),side=s&&(W>=820&&W>Hh||Hh<=480);const aw=side?W-s.getBoundingClientRect().right:W,ah=s&&!side?Hh-s.offsetHeight:Hh,t=Math.tan(cam.fov*Math.PI/360);return Math.max(w/2/(t*aw/Hh),(w*.62)/2/(t*ah/Hh),min)}
 function topbar(r=''){return `<div class="top"><h1>${D.name}</h1><span class="sp"></span>${r}<button class="ic" data-a="snd" aria-label="צלילים">${ST.snd?'🔊':'🔇'}</button></div>`}
 function homeUI(){ui.innerHTML=topbar()+`<div class="homeb"><button class="btn hot big" data-a="enter">להיכנס לממד ✨</button><div class="r"><button class="btn pale" data-a="design">🎨 לעצב</button><button class="btn pale" data-a="pet">${ST.pet.t?PET_EMOJI[ST.pet.t]+' '+(ST.pet.w?'באה איתי':'נשארת בבית'):'🐾 להביא חיה'}</button><button class="btn pale" data-a="room">🛋️ החדר</button></div></div>`;
   if(ST.pet.t){const b=$('[data-a=pet]',ui);b.textContent=`${PET_EMOJI[ST.pet.t]} ${ST.pet.n||PETS[ST.pet.t]}`}}
