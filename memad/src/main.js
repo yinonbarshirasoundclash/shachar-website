@@ -1,13 +1,14 @@
 import * as T from 'three';
 import {Mini,Pet,PAL,PARTS,KEYS,enc,dec,randLook,PETS,PET_EMOJI,PCOL} from './mini.js';
-import {makeWorld,makeHome,homeGround,ground,PADS,TRAMPS,ROOM,TH} from './world.js';
+import {makeWorld,makeHome,homeGround,ground,PADS,TRAMPS,ROOM,TH,setSpots} from './world.js';
 import {connect,denied} from './net.js';
-import {PH,CATS,DIMS,cleanName,checkText} from './data.js';
-import {GAMES,ORDER} from './games.js';
+import {PH,CATS,CMD,DIMS,cleanName,checkText,botCmd} from './data.js';
+import {GAMES,ORDER,SPOTS} from './games.js';
 
 // הגדרות החיבור (מפתח צד-לקוח, ההגנה היא בכללי האבטחה של מסד הנתונים)
 const FB=window.MEMAD_FB||{apiKey:"AIzaSyD7sKuUAYOaeJZ2M5Ks--g-6fIpmHuo49Y",authDomain:"nba-quiz-edushow.firebaseapp.com",databaseURL:"https://nba-quiz-edushow-default-rtdb.europe-west1.firebasedatabase.app",projectId:"nba-quiz-edushow",appId:"1:611165713148:web:17052baac7c11c6e789d79"};
 const DIM=window.MEMAD_DIM,D=DIMS[DIM],QS=new URLSearchParams(location.search),LOCAL=QS.get('net')==='local';
+setSpots(SPOTS[DIM]);
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],ui=$('#ui'),labels=$('#labels'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const mem={get(k,d){try{return JSON.parse(localStorage.getItem('memad-'+DIM+'-'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('memad-'+DIM+'-'+k,JSON.stringify(v))}catch(e){}}};
 // קוד הכניסה: 6 ספרות שמקלידים פעם אחת. השרת בודק אותו, הוא לא כתוב בקוד האתר ולא בקישור
@@ -54,7 +55,10 @@ class Ent{ // ממדון בעולם (אני, ילד אחר או דמות מחש�
     if(world&&mode==='world')world.fix(this.pos);if(this.me&&d>.07){this.stuck=(Math.hypot(this.pos.x-(this.lx??0),this.pos.z-(this.lz??0))<.006)?(this.stuck||0)+dt:0;this.lx=this.pos.x;this.lz=this.pos.z;if(this.stuck>.35){this.tg.copy(this.pos);this.stuck=0;sendPos(1)}}
     const gr=mode==='world'?ground:homeGround;this.pos.y+=(gr(this.pos.x,this.pos.z)-this.pos.y)*(1-Math.exp(-16*dt));
     let air=0;if(mode==='world'){const tr=TRAMPS.find(t=>Math.hypot(this.pos.x-t.x,this.pos.z-t.z)<t.r);if(tr){this.tt=(this.tt||0)+dt;const s=Math.abs(Math.sin(this.tt*3.6));air=.3+s*2.1;if(this.me&&s<.12&&this.tt-(this.tb||0)>.4){this.tb=this.tt;SND.boing()}}else this.tt=this.tb=0}
-    this.mini.update(dt,sp,air);if(this.pet)this.pet.update(dt,this.pos,gr)}
+    this.mini.update(dt,sp,air);if(this.pet)this.petStep(dt,gr)}
+  // החיה מחכה ליד הטרמפולינה, ואף פעם לא עומדת עליה
+  petStep(dt,gr){const g=this.pet.g.position;let o=this.pos,stop=1.15;if(mode==='world'){const t=TRAMPS.find(t=>Math.hypot(this.pos.x-t.x,this.pos.z-t.z)<t.r+.5);if(t){const dx=g.x-t.x,dz=g.z-t.z,d=Math.hypot(dx,dz)||1,R=t.r+.95;if(d>9)g.set(t.x+R,0,t.z+.4);o={x:t.x+dx/d*R,z:t.z+dz/d*R};stop=.25}}this.pet.update(dt,o,gr,stop);
+    if(mode==='world')for(const t of TRAMPS){const dx=g.x-t.x,dz=g.z-t.z,d=Math.hypot(dx,dz),m=t.r+.7;if(d<m){g.x=t.x+(d?dx/d:1)*m;g.z=t.z+(d?dz/d:0)*m}}}
   tags(){const dist=cam.position.distanceTo(this.pos),s=Math.min(1.1,Math.max(.8,13/dist));const y=this.pos.y+this.mini.H+this.mini.in.position.y+.22;this.top=y;place(this.lb,this.pos.x,y,this.pos.z,s);if(this.pl){if(dist<15&&(this.me||mode==='home'||dist<13)){const g=this.pet.g.position;place(this.pl,g.x,g.y+this.pet.H+.12+this.pet.in.position.y,g.z,s)}else this.pl.style.display='none'}}
   vis(v){if(v===this.v)return;this.v=v;this.mini.g.visible=v;if(this.pet)this.pet.g.visible=v;this.lb.style.visibility=v?'':'hidden';if(this.pl)this.pl.style.visibility=v?'':'hidden'}
   drop(){this.mini.dispose();this.pet?.dispose();this.lb.remove();this.pl?.remove();clearTimeout(this.bt)}
@@ -68,11 +72,11 @@ function loop(now){requestAnimationFrame(loop);const raw=(now-last)/1000;last=no
   if(raw<.5){slow+=(raw-slow)*.03;if(time-fps>4){fps=time;if(slow>.034){if(dpr>1){dpr=Math.max(1,dpr-.5);size()}else if(R.shadowMap.enabled){R.shadowMap.enabled=false;scene?.traverse(o=>{if(o.material)o.material.needsUpdate=true})}}}}
   if(!scene)return;if(mode==='world')tickWorld(dt);else tickHome(dt);for(const e of ents.values())e.tick(dt);(mode==='world'?world:home).update(time);
   if(mode==='world'){const s=scene.userData.sun;s.target.position.copy(C.look);s.position.set(C.look.x+7,14,C.look.z+8)}
-  camera(dt);R.render(scene,cam);for(const e of ents.values())e.tags();if(mode==='world')for(const p of PADS)if(p.lb)if(play&&play.pl.includes(UID)&&play.pl.length===p.id)p.lb.style.display='none';else place(p.lb,p.x,.9,p.z-p.r*.6,Math.min(1,15/cam.position.distanceTo(worldPos.set(p.x,0,p.z))))}
+  camera(dt);R.render(scene,cam);for(const e of ents.values())e.tags();if(mode==='world')for(const p of PADS)if(p.lb)if(play&&play.pl.includes(UID)&&onPad(me,p))p.lb.style.display='none';else place(p.lb,p.x,p.n>2?.9:2.05,p.n>2?p.z-p.r*.6:p.z-p.r,Math.min(1,15/cam.position.distanceTo(worldPos.set(p.x,0,p.z))))}
 
 // ================= הבית =================
 let path=[],onPath=null;
-function startHome(design){closeAll();leaveWorld();mode='home';clearEnts();home?.dispose();home=makeHome(DIM,ST.room);scene=home.scene;me=new Ent('me',{...myRec(),pt:ST.pet.t,pn:ST.pet.t?ST.pet.n:'',x:.3,z:.6},{me:1});me.mini.yaw=.15;me.faceTo=.15;ents.set('me',me);C.snap=1;design?designUI():homeUI()}
+function startHome(design){closeAll();leaveWorld();mode='home';clearEnts();home?.dispose();home=makeHome(DIM,ST.room);scene=home.scene;me=new Ent('me',{...myRec(),pt:ST.pet.t,pn:ST.pet.t?ST.pet.n:'',x:.3,z:.6},{me:1});me.mini.yaw=.15;me.faceTo=.15;ents.set('me',me);C.snap=1;design?designUI():homeUI();watchHere()}
 function rebuildHome(){const h=makeHome(DIM,ST.room);for(const e of ents.values()){h.scene.add(e.mini.g);if(e.pet)h.scene.add(e.pet.g)}home.dispose();home=h;scene=h.scene}
 function tickHome(){const des=$('.design',ui);if(path.length){const p=path[0];me.tg.set(p[0],0,p[1]);if(Math.hypot(me.pos.x-p[0],me.pos.z-p[1])<.25){path.shift();if(!path.length&&onPath){const f=onPath;onPath=null;f()}}C.tl.set(me.pos.x,me.pos.y+1,me.pos.z*.5+.4);C.td=fit(6);C.tp=.32;C.ty=.15}
   else if(des){const room=des.dataset.tab==='room',pet=des.dataset.tab==='pet';if(room){C.tl.set(-.1,1.6,-.4);C.td=fit(6.6);C.tp=.34;C.ty=.2}else{C.tl.set(me.pos.x-(pet?.35:0),.92,me.pos.z);C.td=fit(pet?3.3:2.5,3.1);C.tp=.13;C.ty=0}me.faceTo=des.dataset.tab==='k'?Math.PI-.55:Math.sin(time*.7)*.35}
@@ -80,12 +84,12 @@ function tickHome(){const des=$('.design',ui);if(path.length){const p=path[0];me
 // מרחק מצלמה כך שרוחב w ייכנס למסך
 function fit(w,min=0){const s=$('.sheet',ui),side=s&&(W>=820&&W>Hh||Hh<=480);const aw=side?W-s.getBoundingClientRect().right:W,ah=s&&!side?Hh-s.offsetHeight:Hh,t=Math.tan(cam.fov*Math.PI/360);return Math.max(w/2/(t*aw/Hh),(w*.62)/2/(t*ah/Hh),min)}
 function topbar(r=''){return `<div class="top"><h1>${D.name}</h1><span class="sp"></span>${r}<button class="ic" data-a="snd" aria-label="צלילים">${ST.snd?'🔊':'🔇'}</button></div>`}
-function homeUI(){ui.innerHTML=topbar()+`<div class="homeb"><button class="btn hot big" data-a="enter">להיכנס לממד ✨</button><div class="r"><button class="btn pale" data-a="design">🎨 לעצב</button><button class="btn pale" data-a="pet">${ST.pet.t?PET_EMOJI[ST.pet.t]+' '+(ST.pet.w?'באה איתי':'נשארת בבית'):'🐾 להביא חיה'}</button><button class="btn pale" data-a="room">🛋️ החדר</button></div></div>`;
-  if(ST.pet.t){const b=$('[data-a=pet]',ui);b.textContent=`${PET_EMOJI[ST.pet.t]} ${ST.pet.n||PETS[ST.pet.t]}`}}
+function homeUI(){ui.innerHTML=topbar('<span class="cnt" hidden></span>')+`<div class="homeb"><p class="here" role="status" hidden></p><button class="btn hot big" data-a="enter">להיכנס לממד ✨</button><div class="r"><button class="btn pale" data-a="design">🎨 לעצב</button><button class="btn pale" data-a="pet">${ST.pet.t?PET_EMOJI[ST.pet.t]+' '+(ST.pet.w?'באה איתי':'נשארת בבית'):'🐾 להביא חיה'}</button><button class="btn pale" data-a="room">🛋️ החדר</button></div></div>`;
+  hereUI();if(ST.pet.t){const b=$('[data-a=pet]',ui);b.textContent=`${PET_EMOJI[ST.pet.t]} ${ST.pet.n||PETS[ST.pet.t]}`}}
 const TABS=[['b','🫧','גוף',['b','p']],['e','👀','פנים',['e','m']],['t','🐰','אוזניים ושיער',['t']],['w','👕','בגדים',['w']],['h','🧢','כובעים',['h']],['g','🕶️','משקפיים',['g']],['n','🎀','צוואר',['n']],['k','🎒','על הגב',['k']],['d','🎈','ביד',['d']],['pet','🐾','חיה',[]],['room','🛋️','החדר',[]]];
 let tab='b',tj=0;
-function designUI(t){if(t)tab=t;const first=!ST.name;ui.innerHTML=topbar(`<button class="ic" data-a="dice" aria-label="הפתעה">🎲</button>`)+`<div class="sheet design" data-tab="${tab}"><div class="field"><input id="nm" maxlength="12" autocomplete="off" placeholder="השם שלך (רק שם פרטי)" value="${esc(ST.name)}" aria-label="שם פרטי"><button class="btn mint" data-a="done">${first?'זה אני!':'סיימתי'}</button></div><div class="tabs">${TABS.map(x=>`<button data-tab="${x[0]}" class="${x[0]===tab?'on':''}">${x[1]} ${x[2]}</button>`).join('')}</div><div class="opts"></div></div>`;
-  $('#nm').oninput=e=>{ST.name=cleanName(e.target.value);me.lb.firstChild.textContent=ST.name||'?';$('.field').classList.remove('bad');save()};$('#nm').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};opts()}
+function designUI(t){if(t)tab=t;const first=!ST.name;ui.innerHTML=topbar(`<span class="cnt" hidden></span><button class="ic" data-a="dice" aria-label="הפתעה">🎲</button>`)+`<div class="sheet design" data-tab="${tab}"><div class="field"><input id="nm" maxlength="12" autocomplete="off" placeholder="השם שלך (רק שם פרטי)" value="${esc(ST.name)}" aria-label="שם פרטי"><button class="btn mint" data-a="done">${first?'זה אני!':'סיימתי'}</button></div><div class="tabs">${TABS.map(x=>`<button data-tab="${x[0]}" class="${x[0]===tab?'on':''}">${x[1]} ${x[2]}</button>`).join('')}</div><div class="opts"></div></div>`;
+  $('#nm').oninput=e=>{ST.name=cleanName(e.target.value);me.lb.firstChild.textContent=ST.name||'?';$('.field').classList.remove('bad');save()};hereUI();$('#nm').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};opts()}
 const colRow=(f,cur,pal=PAL)=>`<div class="strip">${pal.map((c,i)=>`<button class="sw ${i===cur?'on':''}" style="background:${c}" data-f="${f}" data-i="${i}" aria-label="צבע ${i+1}"></button>`).join('')}</div>`;
 function opts(keep){const o=$('.opts',ui);if(!o)return;const sc=keep?$$('.strip',o).map(s=>s.scrollLeft):[];const sy=keep?o.scrollTop:0;const tb=TABS.find(x=>x[0]===tab);let h='';
   if(tab==='pet'){h=`<div class="strip">${PETS.map((p,i)=>`<button class="op ${i===ST.pet.t?'on':''}" data-pet="${i}"><div>${i?PET_EMOJI[i]:'✖️'}<span>${i?p:'בלי חיה'}</span></div></button>`).join('')}</div>`;if(ST.pet.t)h+=colRow('petc',ST.pet.c,PCOL)+`<div class="field"><input id="pn" maxlength="10" autocomplete="off" placeholder="איך קוראים לחיה?" value="${esc(ST.pet.n)}" aria-label="שם החיה"></div><button class="btn ${ST.pet.w?'mint':'pale'}" data-a="petgo">${ST.pet.w?'✓ באים יחד לממד':'החיה מחכה בבית'}</button>`}
@@ -97,13 +101,23 @@ function opts(keep){const o=$('.opts',ui);if(!o)return;const sc=keep?$$('.strip'
 function petHome(){me.petSet({pt:ST.pet.t,pc:ST.pet.c,pn:ST.pet.t?ST.pet.n:''});}
 function refresh(){me.mini.set(ST.look);save()}
 
+// ================= מי בממד עכשיו (רואים גם מהחדר) =================
+const here=new Map(),gone={};let hereOff=null,hereOn=0;
+async function watchHere(){if(hereOff||hereOn||!CODE||PRACT)return;hereOn=1;try{const b=await join(CODE);if(mode!=='home'){hereOn=0;return}here.clear();let first=1;setTimeout(()=>{first=0},1500);
+  hereOff=b.child('players',(k,v)=>{if(k===UID||!v||!v.n)return;here.set(k,{n:v.n,l:v.l,s:performance.now()});hereUI();if(!first)arrivedMsg(v)},(k,v)=>{const h=here.get(k);if(h&&v){h.s=performance.now();if(v.n)h.n=v.n}else if(v&&v.n&&k!==UID){here.set(k,{n:v.n,l:v.l,s:performance.now()});hereUI()}},k=>{const h=here.get(k);if(h)gone[h.n]=performance.now();here.delete(k);hereUI()});hereUI()}catch(e){if(denied(e)){CODE='';mem.set('code','');if(mode==='home'){hereOn=0;return startGate('הקוד התחלף. מה הקוד החדש?')}}}hereOn=0}
+function unwatchHere(){hereOff?.();hereOff=null}
+setInterval(()=>{if(mode!=='home'||!hereOff||document.hidden)return;const n=performance.now();let c=0;for(const [k,h] of here)if(n-h.s>80000){here.delete(k);c=1}if(c)hereUI()},10000);
+function hereUI(){if(mode!=='home')return;const n=here.size,c=$('.cnt',ui),h=$('.here',ui);if(c){c.hidden=!hereOff;c.textContent='👥 '+n}
+  if(h){h.hidden=!hereOff;const a=[...here.values()].map(x=>esc(x.n));h.innerHTML=!n?'אין כרגע ילדים בממד. אפשר להיכנס ראשונים!':`<b>${n===1?'ילד אחד בממד עכשיו':n+' ילדים בממד עכשיו'}</b><br>${a.slice(0,4).join(', ')}${n>4?` ועוד ${n-4}`:''}`}}
+function arrivedMsg(v){if(performance.now()-(gone[v.n]||-1e9)<20000||play||talk||$('.gate',ui)||$('.inv',ui))return;SND.msg();toast(`<img src="${face(v.l)}" alt=""><div><b>${esc(v.n)}</b> בממד עכשיו!</div>`,3000)}
+
 // ================= קוד כניסה =================
 let pin='',gateBusy=0,tries=0;
 function startGate(msg){startHome();pin='';gateUI(msg)}
 function gateUI(msg,bad){const d=DIM==='h3'?'הכיתה':'הגן';ui.innerHTML=topbar()+`<div class="sheet gate"><h2>${msg||`מה הקוד של ${d}?`}</h2><div class="pin ${bad?'bad':''}" dir="ltr" role="status" aria-label="הוקלדו ${pin.length} ספרות מתוך 6">${[0,1,2,3,4,5].map(i=>`<i class="${i<pin.length?'f':''}">${pin[i]||''}</i>`).join('')}</div><div class="pad" dir="ltr">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<span></span><button data-k="0">0</button><button data-k="x" aria-label="מחיקה">⌫</button></div></div>`}
 async function gateKey(k){if(gateBusy||!$('.gate',ui))return;if(k==='x')pin=pin.slice(0,-1);else if(pin.length<6)pin+=k;SND.tap();gateUI();if(pin.length<6)return;
   gateBusy=1;gateUI('בודקים…');let er=null;try{await join(pin)}catch(e){er=e}
-  if(!er){CODE=pin;mem.set('code',pin);tries=0;gateBusy=0;pin='';SND.win();me.mini.emote('dance');ST.name?homeUI():designUI();return}
+  if(!er){CODE=pin;mem.set('code',pin);tries=0;gateBusy=0;pin='';SND.win();me.mini.emote('dance');ST.name?homeUI():designUI();watchHere();return}
   const no=denied(er);if(!no)console.warn('memad: gate',er.message);if(no)tries++;pin='';SND.lose();me.mini.emote('sad');const m=no?'הקוד לא נכון. ננסה שוב?':'אין חיבור. בודקים את האינטרנט ומנסים שוב.';gateUI(m,1);speak(m);if(no&&tries>=5){await wait(15000);tries=3;if($('.gate',ui))gateUI()}gateBusy=0}
 addEventListener('keydown',e=>{if($('.gate',ui)){if(/^\d$/.test(e.key))gateKey(e.key);else if(e.key==='Backspace')gateKey('x')}});
 
@@ -117,9 +131,10 @@ const offs=[];
 function startWorld(){closeAll();mode='world';clearEnts();home?.dispose();home=null;world??=makeWorld(DIM);scene=world.scene;const r={...myRec(),x:0,z:-15,tx:(Math.random()-.5)*4,tz:-6.2+Math.random(),b:0,pad:0};me=new Ent(UID,r,{me:1});me.mini.yaw=0;ents.set(UID,me);arrived=time;for(const p of PADS){p.lb=label('pad','');p.txt=''}
   C.snap=1;C.zoom=C.zoom||1;C.tl.set(0,1,-9);tickWorld(0);worldUI();SND.pop();
   if(net){away=0;const put=rejoin=()=>{if(!net)return;const old=mem.get('mine',[]);for(const u of old)if(u!==UID)net.remove('players/'+u);mem.set('mine',[UID]);net.disc('players/'+UID);net.set('players/'+UID,{...me.r,x:+me.pos.x.toFixed(2),z:+me.pos.z.toFixed(2)}).then(()=>canWrite||net?.set('players/'+UID+'/s',{i:-1,k:'0',t:'·'}).then(()=>{canWrite=true})).catch(()=>{})};offs.push(net.conn(on=>{for(const e of ents.values())e.seen=performance.now();if(on&&mode==='world'&&!away)put()}));
-    offs.push(net.child('players',(k,v)=>{if(k!==UID&&v&&v.n&&!ents.has(k)&&mode==='world'&&ents.size<46){ents.set(k,new Ent(k,v));count();SND.tap()}},(k,v)=>{if(k!==UID&&v&&v.n){const e=ents.get(k);e?e.upd(v):ents.set(k,new Ent(k,v))}},k=>{if(k===UID){if(!away&&!document.hidden)setTimeout(()=>{if(mode==='world'&&!away)put()},600);return}const e=ents.get(k);if(e){e.drop();ents.delete(k);count();if(talk===k)closeAll()}}));
+    offs.push(net.child('players',(k,v)=>{if(k!==UID&&v&&v.n&&!ents.has(k)&&mode==='world'&&ents.size<48){ents.set(k,new Ent(k,v));count();if(time-arrived>3)arrivedMsg(v)}},(k,v)=>{if(k!==UID&&v&&v.n){const e=ents.get(k);e?e.upd(v):ents.set(k,new Ent(k,v))}},k=>{if(k!==UID&&ents.get(k))gone[ents.get(k).r.n]=performance.now();if(k===UID){if(!away&&!document.hidden)setTimeout(()=>{if(mode==='world'&&!away)put()},600);return}const e=ents.get(k);if(e){e.drop();ents.delete(k);count();if(talk===k)closeAll()}}));
     offs.push(net.child('inv/'+UID,(k,v)=>invited(k,v),()=>{},()=>{if(invOpen){invOpen=null;$('.inv')?.remove()}}));net.disc('inv/'+UID);net.once('games').then(g=>{for(const k in g||{})if(!(g[k].c>Date.now()-36e5))net.remove('games/'+k)}).catch(()=>{})}
-  const nb=practice?D.bots.length:1;for(let i=0;i<nb;i++){const L=randLook(),a=i*2.3+1,p=Math.random()<.6?1+Math.floor(Math.random()*8):0;const e=new Ent('z'+i,{n:practice?D.bots[i]:'רובי 🤖',l:enc(L),x:Math.sin(a)*7,z:Math.cos(a)*6+2,pt:p,pc:i%PCOL.length,pn:''},{bot:1});e.nx=time+1+i;ents.set('z'+i,e)}
+  unwatchHere(); // רק אחרי שההאזנה בממד כבר פועלת, כדי לא לנתק ולחבר
+  const list=practice?[...ROBOTS,...D.bots.slice(0,3).map(n=>({n}))]:ROBOTS;list.forEach((o,i)=>{const L=o.l?{...dec(''),...o.l}:randLook(),a=i*2.3+1,pt=o.l?0:1+i%8;const e=new Ent('z'+i,{n:o.n,l:enc(L),x:Math.sin(a)*5,z:Math.cos(a)*4+2,pt,pc:i%PCOL.length,pn:''},{bot:1});e.nx=time+1+i;ents.set('z'+i,e)});
   count();if(practice)toast(`<p class="sm">${PRACT?'זה ממד לאימון.':'אין כרגע חיבור לחברים.'} בינתיים משחקים עם ממדונים של המחשב.</p>`,7000)}
 function leaveWorld(){if(mode!=='world')return;if(play)endPlay(true);offs.splice(0).forEach(f=>f&&f());if(net){net.undisc('players/'+UID);net.remove('players/'+UID);net.remove('inv/'+UID)}net=null;talk=null;PADS.forEach(p=>p.lb=null)}
 // נוכחות: מי שסגר, עבר לאפליקציה אחרת או התנתק – הדמות שלו יוצאת מהממד
@@ -135,7 +150,8 @@ const upd=o=>{Object.assign(me.r,o);if(!away)net?.update('players/'+UID,o).catch
 let lastPos=0,posT=null;function sendPos(force){const n=performance.now();clearTimeout(posT);if(!force&&n-lastPos<330){posT=setTimeout(()=>sendPos(1),340);return}lastPos=n;if(mode==='world')upd({x:+me.pos.x.toFixed(2),z:+me.pos.z.toFixed(2),tx:+me.tg.x.toFixed(2),tz:+me.tg.z.toFixed(2)})}
 function go(x,z){if(play&&play.st==='play')return;const v={x,z};world.fix(v);me.tg.set(v.x,0,v.z);me.faceTo=null;sendPos()}
 const people=()=>[...ents.values()].filter(e=>!hidden.has(e.id));
-function count(){const c=$('.cnt');if(c)c.textContent='👥 '+[...ents.values()].filter(e=>!e.bot||practice).length}
+function count(){const c=$('.cnt');if(c)c.textContent=practice?'🤖 אימון':'👥 '+[...ents.values()].filter(e=>!e.bot).length}
+let trying=0;setInterval(async()=>{if(!practice||PRACT||!CODE||mode!=='world'||play||talk||trying||document.hidden)return;trying=1;try{const b=await join(CODE);if(practice&&mode==='world'&&!play&&!talk){practice=false;net=b;startWorld();toast('<p class="sm">התחברנו! עכשיו רואים את כולם.</p>')}}catch(e){if(denied(e)){CODE='';mem.set('code','');goHome().then(()=>startGate('הקוד התחלף. מה הקוד החדש?'))}}trying=0},15000);
 function worldUI(){ui.innerHTML=topbar(`<span class="cnt"></span>`).replace('<h1>',`<button class="ic" data-a="home" aria-label="הביתה">🏠</button><h1>`)+`<div class="dock"><button class="ic" data-em="wave" aria-label="נפנוף">👋</button><button class="ic" data-em="jump" aria-label="קפיצה">🦘</button><button class="ic" data-a="sayall" aria-label="לדבר">💬</button><button class="ic" data-em="dance" aria-label="ריקוד">🕺</button><button class="ic" data-em="spin" aria-label="סיבוב">🌀</button></div>`;count()}
 
 const keys={};addEventListener('keydown',e=>{if(e.target.tagName!=='INPUT')keys[e.key]=1});addEventListener('keyup',e=>{delete keys[e.key]});addEventListener('blur',()=>{for(const k in keys)delete keys[k]});
@@ -151,17 +167,29 @@ function tickWorld(dt){const kx=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||k
   bots(dt);if(time-padAt>.3){padAt=time;pads()}}
 
 // ---- דמויות מחשב ----
+const ROBOTS=[{n:'רובי 🤖',l:{b:2,c:13,t:3,tc:0,e:0,m:0,p:4,pc:2}},{n:'רובינה 🤖',l:{b:0,c:13,e:0,m:0,h:8,hc:10,w:5,wc:10,n:3,nc:9}},{n:'גיזמו 🤖',l:{b:4,c:13,t:3,tc:5,e:3,m:2,n:2,nc:6}}];
+// בקשה מרובוט: לבוא אחריי, לטרמפולינה או לנקודת משחק. מחזיר לאן ללכת
+function askBot(e,i,walk){if(!e||e.busy)return;const spot=p=>{const n=[...ents.values()].filter(x=>x.bot&&x.goal&&x.goal.p===p).length,a=n*2.1+.6;e.goal={p,x:p.x+Math.sin(a)*p.r*.45,z:p.z+Math.cos(a)*p.r*.45,t:time+30};e.follow=0;if(walk)go(p.x-p.r*.4,p.z+.2)};
+  if(i===35){e.goal=null;e.follow=time+40}else if(i===36){const t=TRAMPS.slice().sort((a,b)=>Math.hypot(a.x-me.pos.x,a.z-me.pos.z)-Math.hypot(b.x-me.pos.x,b.z-me.pos.z))[0];e.follow=0;e.goal={x:t.x+.5,z:t.z,t:time+14};if(walk)go(t.x-.5,t.z)}
+  else if(i===37||i===38)spot(PADS.find(p=>p.id===i-34));else if(CMD[i]){const p=PADS.find(p=>p.g===CMD[i]);if(p)spot(p);else return false}
+  else if(i===14)spot(PADS.filter(p=>p.n===2).sort((a,b)=>Math.hypot(a.x-me.pos.x,a.z-me.pos.z)-Math.hypot(b.x-me.pos.x,b.z-me.pos.z))[0]);else return false;
+  return true}
 function botSay(e,i,to){e.r.s={i,to,k:Math.random()};said(e,e.r.s)}
-function bots(){for(const e of ents.values()){if(!e.bot||e.busy)continue;if(time<e.nx)continue;e.nx=time+3.5+Math.random()*6;e.faceTo=null;
-  if(talk===e.id){continue}const q=Math.random();
-  const myPad=PADS.find(p=>p.id===me.r.pad);if(practice&&myPad&&!play){if(people().filter(x=>onPad(x,myPad)).length<myPad.id&&!onPad(e,myPad)){const a=Math.random()*6.3;e.tg.set(myPad.x+Math.sin(a)*1.3,0,myPad.z+Math.cos(a)*1.3);e.nx=time+9;continue}if(onPad(e,myPad)){e.nx=time+4;continue}}
-  if(q<.16)e.mini.emote(['wave','jump','dance','spin'][Math.random()*4|0]);else if(q<.27)botSay(e,[0,30,31,35,3][Math.random()*5|0]);else if(q<.4){const t=TRAMPS[Math.random()*2|0];e.tg.set(t.x,0,t.z)}else{const v={x:(Math.random()-.5)*26,z:(Math.random()-.4)*22};world.fix(v);e.tg.set(v.x,0,v.z)}}}
+function bots(){const all=[...ents.values()].filter(e=>e.bot),free=all.filter(e=>!e.busy&&talk!==e.id);
+  // ילד שעומד לבד בנקודת משחק: אחרי כמה שניות רובוטים באים להשלים
+  const P=PADS.find(p=>p.id===me.r.pad);if(!P||play)me.pt0=time;else if(time-(me.pt0??time)>(practice?.6:3)){const inn=people().filter(x=>x.me||(x.bot?x.goal&&x.goal.p===P:x.r.pad===P.id&&!x.r.b)).length;let need=P.n-inn;for(const e of free)if(need>0&&!(e.goal&&e.goal.p===P)){askBot(e,0);const k=P.n-need;e.goal={p:P,x:P.x+Math.cos(k*2.1)*P.r*.5,z:P.z+Math.sin(k*2.1)*P.r*.4,t:time+20};e.follow=0;need--}}
+  for(const e of all){if(e.busy)continue;if(e.goal&&time>e.goal.t)e.goal=null;if(e.follow&&time>e.follow)e.follow=0;
+    if(e.goal){e.tg.set(e.goal.x,0,e.goal.z);e.faceTo=null;e.nx=time+2;continue}
+    if(e.follow){const dx=e.pos.x-me.pos.x,dz=e.pos.z-me.pos.z,d=Math.hypot(dx,dz)||1;if(d>1.7)e.tg.set(me.pos.x+dx/d*1.45,0,me.pos.z+dz/d*1.45);e.nx=time+2;continue}
+    if(time<e.nx||talk===e.id)continue;e.nx=time+3.5+Math.random()*6;e.faceTo=null;const q=Math.random();
+    if(q<.16)e.mini.emote(['wave','jump','dance','spin'][Math.random()*4|0]);else if(q<.27)botSay(e,[0,30,31,14,3][Math.random()*5|0]);else if(q<.36){const t=TRAMPS[Math.random()*2|0];e.tg.set(t.x,0,t.z)}else{const v={x:(Math.random()-.5)*20,z:(Math.random()-.4)*12};world.fix(v);if(!PADS.some(p=>Math.hypot(v.x-p.x,v.z-p.z)<p.r+.4))e.tg.set(v.x,0,v.z)}}}
 
 // ---- עיגולי "יוצא 1" ----
 const onPad=(e,p)=>Math.hypot(e.pos.x-p.x,e.pos.z-p.z)<p.r*.95;
 function pads(){const mine=PADS.find(p=>onPad(me,p)),id=mine&&!play?mine.id:0;if(me.r.pad!==id)upd({pad:id});
-  for(const p of PADS){const on=people().filter(e=>!e.r.b&&!e.busy&&onPad(e,p)&&(e.bot||e.me?!play:e.r.pad===p.id)).sort((a,b)=>a.id<b.id?-1:1);const t=`מ־${p.id} יוצא 1`+(on.length?`  ${Math.min(on.length,p.id)}/${p.id}`:'');if(p.txt!==t&&p.lb){p.txt=t;p.lb.firstChild.textContent=t}
-    if(on.length>=p.id&&on[0]===me&&!play){p.w=(p.w||0)+1;if(p.w>4){p.w=0;begin('odd',on.slice(0,p.id),true)}}else p.w=0}}
+  for(const p of PADS){const on=people().filter(e=>!e.r.b&&!e.busy&&onPad(e,p)&&(e.me?!play:e.bot?e.goal&&e.goal.p===p:e.r.pad===p.id)).sort((a,b)=>a.id<b.id?-1:1),hum=on.filter(e=>!e.bot).length;
+    const nm=p.n>2?`מ־${p.n} יוצא 1`:`${GAMES[p.g].icon} ${GAMES[p.g].name}`,t=nm+(on.length?`  ${Math.min(on.length,p.n)}/${p.n}`:'');if(p.txt!==t&&p.lb){p.txt=t;p.lb.firstChild.textContent=t}
+    if(hum&&on.length>=p.n&&on[0]===me&&!play){p.w=(p.w||0)+1;if(p.w>(p.n>2?4:2)){p.w=0;begin(p.g,on.slice(0,p.n),true)}}else p.w=0}}
 
 // ================= שיחה =================
 const logs={};let canWrite=false,draft='',lastTxt=0;
@@ -169,10 +197,11 @@ const line=(i,t)=>t?esc(t):`${PH[i][0]} ${PH[i][1]}`,FREE=[20,21,30,31,26,14];
 function addLog(id,mine,i,t){(logs[id]??=[]).push([mine,i,t||'']);logs[id]=logs[id].slice(-12)}
 function said(e,s){if(hidden.has(e.id))return;let t='';if(s.t){if(s.t==='·')return;t=checkText(s.t).t;if(!t)return}else if(!PH[s.i])return;
   e.bubble(s.i,t);if(s.to===UID){addLog(e.id,0,s.i,t);SND.msg();speak(t||PH[s.i][1]);if(talk===e.id)talkUI(e.id);else if(!play)toast(`<img src="${face(e.r.l)}" alt=""><div><b>${esc(e.r.n)}</b><br>${line(s.i,t)}</div><button class="btn mint" data-t="${e.id}">לענות</button>`,7000)}}
-function sayIt(i,to,t){const s={i,k:Math.random().toString(36).slice(2,7)};if(to)s.to=to;if(t)s.t=t;upd({s});me.bubble(i,t);SND.pop();speak(t||PH[i][1]);if(to){addLog(to,1,i,t);const e=ents.get(to);if(e&&e.bot){const a=t?FREE:PH[i][2];setTimeout(()=>{if(ents.get(to)===e)botSay(e,a[Math.random()*a.length|0]??30,UID)},1300+Math.random()*900)}}}
+function sayIt(i,to,t){const s={i,k:Math.random().toString(36).slice(2,7)};if(to)s.to=to;if(t)s.t=t;upd({s});me.bubble(i,t);SND.pop();speak(t||PH[i][1]);if(to){addLog(to,1,i,t);const e=ents.get(to);if(e&&e.bot){const q=t?botCmd(t):i;if(q!=null&&askBot(e,q,q!==35)){closeAll();e.faceTo=null;setTimeout(()=>{if(ents.get(to)===e)botSay(e,26,UID)},700);return}const a=t?FREE:PH[i][2];setTimeout(()=>{if(ents.get(to)===e)botSay(e,a[Math.random()*a.length|0]??30,UID)},1300+Math.random()*900)}}}
+function askAll(i,t){const q=t?botCmd(t):i;if(q==null)return;const bs=[...ents.values()].filter(e=>e.bot&&!e.busy);const n=q===37?2:q===38?3:1;let k=0;for(const e of bs)if(k<n&&askBot(e,q)){const d=500+k++*350;setTimeout(()=>botSay(e,26),d)}}
 function sendText(){const f=$('#tx');if(!f)return;const now=performance.now(),c=checkText(f.value);if(c.why==='empty')return f.focus();if(now-lastTxt<1200)return;
   if(c.why){SND.lose();const m=c.why==='info'?'בלי מספרי טלפון, כתובות וקישורים. שומרים על עצמנו.':'אי אפשר לשלוח את זה. ננסה במילים נעימות?';$('.wr').classList.remove('bad');void f.offsetWidth;$('.wr').classList.add('bad');$('.wn').textContent=m;speak(m);return}
-  lastTxt=now;draft='';f.value='';const to=talk;sayIt(-1,to,c.t);if(to)talkUI(to);else{f.blur();closeAll()}}
+  lastTxt=now;draft='';f.value='';const to=talk;sayIt(-1,to,c.t);if(to){if(talk)talkUI(to)}else{f.blur();closeAll();askAll(-1,c.t)}}
 let seg='play',cat=0;
 function openTalk(id){const e=ents.get(id);if(!e||play)return;if(talk!==id)draft='';talk=id;seg=(logs[id]||[]).some(x=>!x[0])?'say':'play';const dx=me.pos.x-e.pos.x,dz=me.pos.z-e.pos.z,d=Math.hypot(dx,dz)||1;if(d>2||d<1.2){const side=me.pos.x>=e.pos.x?1:-1;go(e.pos.x+side*1.75,e.pos.z+.25)}if(e.bot){e.tg.copy(e.pos);e.nx=time+30}SND.tap();talkUI(id)}
 const writer=()=>canWrite||practice?`<div class="field wr"><input id="tx" maxlength="60" autocomplete="off" enterkeyhint="send" placeholder="לכתוב משהו…" aria-label="לכתוב הודעה"><button class="btn mint" data-a="send">שליחה</button></div><p class="wn sm" role="status"></p>`:'';
@@ -188,7 +217,7 @@ function localStore(){const d={},l=new Set();return{set(p,v){const k=p.split('/'
 function netStore(g){const b=net;return{set:(p,v)=>b.set(`games/${g}/${p}`,v).catch(()=>{}),on:f=>b.val(`games/${g}`,f)}}
 function begin(game,es,auto){if(play)return;if(game!=='odd'&&es.length<2)return;const pl=es.map(e=>e.id),local=es.every(e=>e.me||e.bot),gid='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);closeAll();
   const data={t:game,pl,nm:es.map(e=>e.r.n),fc:es.map(e=>e.r.l),st:local||auto?'play':'wait',c:Date.now()};
-  if(local){for(const e of es)if(e.bot)e.busy=1;const s=localStore();attach(gid,s,data,es);if(!auto){const o=es[1];me.tg.copy(me.pos);if(Math.hypot(o.pos.x-me.pos.x,o.pos.z-me.pos.z)>2.4)o.tg.set(me.pos.x+1.75,0,me.pos.z)}for(const k in data)s.set(k,data[k]);return}
+  for(const e of es)if(e.bot)e.busy=1;if(local){const s=localStore();attach(gid,s,data,es);if(!auto){const o=es[1];me.tg.copy(me.pos);if(Math.hypot(o.pos.x-me.pos.x,o.pos.z-me.pos.z)>2.4)o.tg.set(me.pos.x+1.75,0,me.pos.z)}for(const k in data)s.set(k,data[k]);return}
   const s=netStore(gid);net.set('games/'+gid,data).then(()=>{}).catch(()=>{});attach(gid,s,data,es);for(const e of es)if(!e.me&&!e.bot)net.set(`inv/${e.id}/${UID}`,{g:gid,t:game,n:ST.name,a:auto?1:0}).catch(()=>{});
   if(!auto){const o=es[1];panel(`<div class="hd"><img src="${face(o.r.l)}" alt=""><div><h2>מחכים לתשובה של ${esc(o.r.n)}</h2><p class="sm">${GAMES[game].icon} ${GAMES[game].name}</p></div></div><button class="btn pale" data-a="cancel">ביטול</button>`);play.to=setTimeout(()=>{if(play&&play.st==='wait'){toast(`<p class="sm">${esc(o.r.n)} עוד לא כאן. אפשר להזמין מישהו אחר.</p>`);endPlay(true)}},25000)}}
 function invited(from,v){if(!v||!v.g||!GAMES[v.t]||hidden.has(from)){net.remove(`inv/${UID}/${from}`);return}const e=ents.get(from);net.remove(`inv/${UID}/${from}`);const s=netStore(v.g);
@@ -199,10 +228,10 @@ function invited(from,v){if(!v||!v.g||!GAMES[v.t]||hidden.has(from)){net.remove(
 function attach(gid,store,data){play={gid,store,g:0,sts:{},pl:data?data.pl:[],st:data?data.st:'',t0:time};upd({b:1,pad:0});me.r.b=1;play.off=store.on(d=>onGame(d))}
 function onGame(d){const P=play;if(!P)return;if(!d||!d.pl){if(P.seen)endPlay();return}P.seen=1;P.d=d;const was=P.st;P.st=d.st;P.pl=Object.values(d.pl);P.me=P.pl.indexOf(UID);if(P.me<0)return endPlay();
   if(d.st==='no'||d.st==='busy'){toast(`<p class="sm">${esc(d.nm[1-P.me])} ${d.st==='busy'?'באמצע משחק אחר':'לא כרגע'}. אפשר לנסות שוב אחר כך.</p>`);return endPlay()}
-  if(d.st!=='play')return;if(!P.on){P.on=1;clearTimeout(P.to);net&&P.pl.some(i=>i[0]==='u'&&i!==UID)&&net.disc(`games/${P.gid}/left/${P.me}`,1);seat(P);SND.pop();speak(GAMES[d.t].name+'. '+GAMES[d.t].how);P.names=Object.values(d.nm).map((n,i)=>i===P.me?'אני':n);P.fc=Object.values(d.fc).map(face);for(const i of P.pl)if(i!==UID){const n=ents.get(i)?.r.n;if(n&&!ST.friends.includes(i[0]==='z'?'':n)&&i[0]!=='z'){ST.friends.push(n);save()}}}
+  if(d.st!=='play')return;if(!P.on){P.on=1;clearTimeout(P.to);net&&P.pl.some(i=>i[0]==='u'&&i!==UID)&&net.disc(`games/${P.gid}/left/${P.me}`,1);for(const i of P.pl){const e=ents.get(i);if(e?.bot){e.busy=1;e.goal=null;e.follow=0}}seat(P);SND.pop();speak(GAMES[d.t].name+'. '+GAMES[d.t].how);P.names=Object.values(d.nm).map((n,i)=>i===P.me?'אני':n);P.fc=Object.values(d.fc).map(face);for(const i of P.pl)if(i!==UID){const n=ents.get(i)?.r.n;if(n&&!ST.friends.includes(i[0]==='z'?'':n)&&i[0]!=='z'){ST.friends.push(n);save()}}}
   draw()}
-function seat(P){const n=P.pl.length;if(P.d.t!=='odd')return;const p=PADS.find(p=>p.id===n);if(!p)return;P.pl.forEach((id,i)=>{const e=ents.get(id);if(e&&(e.me||e.bot)){const a=(i-(n-1)/2)*(n>3?.78:.95);e.tg.set(p.x+Math.sin(a)*1.9,0,p.z-Math.cos(a)*1.5+.5)}});sendPos(1)}
-function ctx(P){const d=P.d,g=P.g;return{me:P.me,n:P.pl.length,g,seed:(d.c%1e9)+g*131,names:P.names.map(esc),faces:P.fc,left:d.left||{},mv:k=>{const o={},m=d.mv?.[g+'_'+k];for(const i in m||{})if(m[i]!=null)o[i]=m[i];return o},send:(k,v)=>P.store.set(`mv/${g}_${k}/${P.me}`,v),draw:()=>{if(play===P)draw()}}}
+function seat(P){const n=P.pl.length,p=PADS.find(p=>onPad(me,p));if(!p)return;P.spot=p;P.pl.forEach((id,i)=>{const e=ents.get(id);if(!e||!(e.me||e.bot))return;if(n>2){const a=(i-(n-1)/2)*(n>3?.78:.95);e.tg.set(p.x+Math.sin(a)*1.9,0,p.z-Math.cos(a)*1.5+.5)}else e.tg.set(p.x+(i?.9:-.9),0,p.z)});sendPos(1)}
+function ctx(P){const d=P.d,g=P.g;return{me:P.me,kid:DIM==='hadar',n:P.pl.length,g,seed:(d.c%1e9)+g*131,names:P.names.map(esc),faces:P.fc,left:d.left||{},mv:k=>{const o={},m=d.mv?.[g+'_'+k];for(const i in m||{})if(m[i]!=null)o[i]=m[i];return o},send:(k,v)=>P.store.set(`mv/${g}_${k}/${P.me}`,v),draw:()=>{if(play===P)draw()}}}
 function panel(h){$('.sheet',ui)?.remove();$('.dock')?.style.setProperty('display','none');const s=document.createElement('div');s.className='sheet play';s.innerHTML=h;ui.append(s);return s}
 function draw(){const P=play,d=P.d,G=GAMES[d.t];
   while(d.again&&d.again[P.g]&&P.pl.every((_,i)=>d.again[P.g][i])){P.g++;P.ov=0}
@@ -214,14 +243,14 @@ function draw(){const P=play,d=P.d,G=GAMES[d.t];
   const ag=d.again?.[P.g]?.[P.me];
   const h=`<div class="hd"><div><h2>${G.icon} ${G.group?`מ־${P.pl.length} יוצא 1`:G.name}</h2></div><button class="x" data-a="quit" aria-label="יציאה מהמשחק">✕</button></div>${two?`<div class="sc">${[P.me,1-P.me].map(i=>`<div class="${V.turn===i?'t':''}"><img src="${P.fc[i]}" alt=""><span>${c.names[i]}</span>${sc?`<u>${sc[i]}</u>`:''}</div>`).join('')}</div>`:''}<p class="msg">${msg}</p>${V.html}${over||quit?`<div class="endr">${quit?'':ag?'<p class="msg">מחכים לתשובה…</p>':'<button class="btn mint" data-a="again">עוד פעם!</button>'}<button class="btn pale" data-a="quit">לפגוש עוד ממדונים</button></div>`:''}`;
   let s=$('.sheet.play',ui);if(!s||!P.sh){s=panel('');P.sh=1}if(s._h!==h){const y=s.scrollTop;s._h=h;s.innerHTML=h;s.scrollTop=y}
-  $$('[data-v]',s).forEach(b=>b.onclick=()=>{SND.tap();$$('[data-v]',s).forEach(x=>{x.onclick=null});c.send(V.key,+b.dataset.v)});const f=$('[data-fast]',s);if(f)f.onpointerdown=e=>{e.preventDefault();f.onpointerdown=null;V.fast()};
+  $$('[data-v]',s).forEach(b=>b.onclick=()=>{SND.tap();$$('[data-v]',s).forEach(x=>{x.onclick=null});c.send(V.key,V.val?V.val(+b.dataset.v):+b.dataset.v)});const f=$('[data-fast]',s);if(f)f.onpointerdown=e=>{e.preventDefault();f.onpointerdown=null;V.fast()};V.bind?.(s);
   // מהלכים של דמויות מחשב
-  if(!over)P.pl.forEach((id,i)=>{const e=ents.get(id);if(!e||!e.bot||P['b'+i])return;const m=G.bot(c,i);if(m){P['b'+i]=1;setTimeout(()=>{P['b'+i]=0;if(play!==P)return;P.store.set(`mv/${P.g}_${m[0]}/${i}`,m[1]);},(m[2]||700)+Math.random()*700)}});
-  else P.pl.forEach((id,i)=>{const e=ents.get(id);if(e?.bot&&ag&&!d.again[P.g][i])P.store.set(`again/${P.g}/${i}`,1)})}
+  const drv=P.pl.findIndex((id,i)=>id[0]==='u'&&!c.left[i])===P.me;if(!over&&drv)P.pl.forEach((id,i)=>{const e=ents.get(id);if(!e||!e.bot||P['b'+i])return;const m=G.bot(c,i);if(m){P['b'+i]=1;setTimeout(()=>{P['b'+i]=0;if(play!==P)return;P.store.set(`mv/${P.g}_${m[0]}/${i}`,m[1]);},(m[2]||700)+Math.random()*700)}});
+  else if(over&&drv)P.pl.forEach((id,i)=>{const e=ents.get(id);if(e?.bot&&ag&&!d.again[P.g][i])P.store.set(`again/${P.g}/${i}`,1)})}
 function endPlay(tell){const P=play;if(!P)return;play=null;clearTimeout(P.to);P.off&&P.off();for(const s of Object.values(P.sts)){clearTimeout(s.tm);clearTimeout(s.a);clearTimeout(s.z)}
   for(const i of P.pl){const e=ents.get(i);if(e){e.faceTo=null;if(e.bot){e.busy=0;e.nx=time+1+Math.random()*3}}}
-  if(net&&P.pl.some(i=>i[0]==='u'&&i!==UID)){const g=P.gid,l=P.d?.left||{};net.undisc(`games/${g}/left/${P.me}`);if(P.pl.every((id,i)=>i===P.me||l[i])||P.st==='no'||P.st==='busy')net.remove('games/'+g);else if(P.me>=0&&P.me!=null)net.set(`games/${g}/left/${P.me}`,1).catch(()=>{});else net.remove('games/'+g)}
-  if(mode==='world'){upd({b:0,pad:0});closeAll();const p=PADS.find(p=>onPad(me,p));if(p)go(p.x*.55,p.z+1.5)}}
+  if(net&&P.pl.some(i=>i[0]==='u'&&i!==UID)){const g=P.gid,l=P.d?.left||{};net.undisc(`games/${g}/left/${P.me}`);if(P.pl.every((id,i)=>i===P.me||l[i]||id[0]==='z')||P.st==='no'||P.st==='busy')net.remove('games/'+g);else if(P.me>=0&&P.me!=null)net.set(`games/${g}/left/${P.me}`,1).catch(()=>{});else net.remove('games/'+g)}
+  if(mode==='world'){upd({b:0,pad:0});closeAll();const p=PADS.find(p=>onPad(me,p));if(p){const dx=-p.x,dz=2.5-p.z,l=Math.hypot(dx,dz)||1;go(p.x+dx/l*(p.r+1.1),p.z+dz/l*(p.r+1.1))}}}
 function emote(i){me.mini.emote(i);upd({e:{i,k:Math.random().toString(36).slice(2,6)}})}
 function confetti(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;for(let i=0;i<46;i++){const c=document.createElement('i');c.className='conf';c.style.cssText=`left:${W/2}px;top:${Hh*.38}px;background:${PAL[i%11]}`;document.body.append(c);const a=Math.random()*6.3,v=120+Math.random()*260;c.animate([{transform:'none',opacity:1},{transform:`translate(${Math.cos(a)*v}px,${Math.sin(a)*v-120}px) rotate(${v}deg)`,opacity:1,offset:.45,easing:'ease-in'},{transform:`translate(${Math.cos(a)*v*1.25}px,${Hh*.7}px) rotate(${v*4}deg)`,opacity:0}],{duration:1500+Math.random()*700,easing:'ease-out'}).onfinish=()=>c.remove()}}
 
@@ -245,7 +274,7 @@ ui.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(d.pet!==undefined){ST.pet.t=+d.pet;ST.pet.w=1;save();petHome();SND.pop();return opts(1)}
   if(d.ri!==undefined){ST.room.i^=1<<+d.ri;save();rebuildHome();SND.pop();return opts(1)}
   if(d.em){SND.pop();return emote(d.em)}if(d.t){$('.toast',ui)?.remove();return openTalk(d.t)}
-  if(d.s!==undefined){const to=talk;sayIt(+d.s,to);return to?talkUI(to):closeAll()}
+  if(d.s!==undefined){const to=talk;sayIt(+d.s,to);if(to)return talk?talkUI(to):0;closeAll();return askAll(+d.s)}
   if(d.c!==undefined){cat=+d.c;SND.tap();return talkUI(talk)}if(d.seg){seg=d.seg;SND.tap();return talkUI(talk)}
   if(d.g){const o=ents.get(talk);if(o){if(o.r.b||o.busy){toast(`<p class="sm">${esc(o.r.n)} באמצע משחק. עוד רגע אפשר לנסות שוב.</p>`);return}begin(d.g,[me,o])}return}
   switch(d.a){case'snd':ST.snd=ST.snd?0:1;save();b.textContent=ST.snd?'🔊':'🔇';if(!ST.snd)window.speechSynthesis?.cancel();break;
@@ -260,6 +289,6 @@ ui.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
 // מקלדת הטלפון: מרימים את החלון מעליה
 if(window.visualViewport){const f=()=>{const v=visualViewport,b=Math.max(0,innerHeight-v.height-v.offsetTop);const k=b>90;ui.style.bottom=k?b+'px':'';ui.style.top=k?v.offsetTop+'px':'';document.body.classList.toggle('kb',k)};visualViewport.addEventListener('resize',f);visualViewport.addEventListener('scroll',f)}
 document.addEventListener('visibilitychange',()=>{last=performance.now();if(!document.hidden&&mode==='world')for(const e of ents.values())if(!e.bot)e.pos.set(e.tg.x,e.pos.y,e.tg.z)});
-window.__M={get s(){return{mode,practice,ents,me,play,talk,C,slow,info:R.info.render,hidden}},begin,openTalk,go,startWorld,startNet,ST,goHome,cam};
+window.__M={PADS,get s(){return{mode,practice,ents,me,play,talk,C,slow,info:R.info.render,hidden}},begin,openTalk,go,startWorld,startNet,ST,goHome,cam};
 requestAnimationFrame(loop);
 if(!CODE&&!PRACT){startGate();speak(DIM==='h3'?'מה הקוד?':'מה הקוד של הגן?')}else{startHome(!ST.name);if(!ST.name)speak('בואו נעצב ממדון!')}

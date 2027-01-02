@@ -5,7 +5,7 @@ const limit=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Er
 let app;async function fb(cfg,base){await limit((async()=>{await load('../lib/firebase-app-compat.js?'+V);await load('../lib/firebase-database-compat.js?'+V)})(),12000);
   app??=firebase.initializeApp(cfg,'memad');const db=app.database(),r=p=>db.ref(base+'/'+p),no=()=>{};
   return{set:(p,v)=>r(p).set(v),update:(p,v)=>r(p).update(v),remove:p=>r(p).remove().catch(no),once:p=>r(p).once('value').then(s=>s.val()),
-    child(p,a,c,x){const q=r(p),A=s=>a(s.key,s.val()),C=s=>c(s.key,s.val()),X=s=>x(s.key);q.on('child_added',A);q.on('child_changed',C);q.on('child_removed',X);return()=>q.off()},
+    child(p,a,c,x){const q=r(p),A=s=>a(s.key,s.val()),C=s=>c(s.key,s.val()),X=s=>x(s.key);q.on('child_added',A);q.on('child_changed',C);q.on('child_removed',X);return()=>{q.off('child_added',A);q.off('child_changed',C);q.off('child_removed',X)}},
     val(p,f){const q=r(p),h=s=>f(s.val());q.on('value',h);return()=>q.off('value',h)},disc:(p,v)=>{try{r(p).onDisconnect().set(v===undefined?null:v)}catch(e){}},undisc:p=>{try{r(p).onDisconnect().cancel()}catch(e){}},
     conn(f){const q=db.ref('.info/connected'),h=s=>f(!!s.val());q.on('value',h);return()=>q.off('value',h)}}}
 function local(base){const KEY='memad-net',get=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return{}}},ls=new Set();
