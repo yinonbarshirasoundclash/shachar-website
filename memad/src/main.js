@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {Mini,Pet,PAL,PARTS,KEYS,enc,dec,randLook,PETS,PET_EMOJI,PCOL} from './mini.js';
 import {makeWorld,makeHome,homeGround,ground,PADS,TRAMPS,ROOM,TH} from './world.js';
-import {connect} from './net.js';
+import {connect,denied} from './net.js';
 import {PH,CATS,DIMS,cleanName} from './data.js';
 import {GAMES,ORDER} from './games.js';
 
@@ -10,8 +10,9 @@ const FB=window.MEMAD_FB||{apiKey:"AIzaSyD7sKuUAYOaeJZ2M5Ks--g-6fIpmHuo49Y",auth
 const DIM=window.MEMAD_DIM,D=DIMS[DIM],QS=new URLSearchParams(location.search),LOCAL=QS.get('net')==='local';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],ui=$('#ui'),labels=$('#labels'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const mem={get(k,d){try{return JSON.parse(localStorage.getItem('memad-'+DIM+'-'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('memad-'+DIM+'-'+k,JSON.stringify(v))}catch(e){}}};
-// הקוד של הכיתה מגיע בקישור (אחרי הסולמית) ונשמר במכשיר
-let CODE=(location.hash.match(/k=([a-z0-9-]{4,40})/i)||[])[1]||mem.get('code','');if(CODE)mem.set('code',CODE);
+// קוד הכניסה: 6 ספרות שמקלידים פעם אחת. השרת בודק אותו, הוא לא כתוב בקוד האתר ולא בקישור
+const PRACT=QS.has('practice'),okCode=c=>/^\d{6}$/.test(c);let CODE=mem.get('code','');if(!okCode(CODE))CODE='';if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+const join=c=>connect(FB,DIM+'-'+c,LOCAL);
 const ST={name:mem.get('name',''),look:dec(mem.get('look','')),pet:mem.get('pet',{t:0,c:0,n:'',w:1}),room:mem.get('room',{w:DIM==='h3'?0:5,f:0,i:DIM==='h3'?24:33}),friends:mem.get('friends',[]),snd:mem.get('snd',1)};
 if(!mem.get('look',''))ST.look=randLook();
 const save=()=>{mem.set('name',ST.name);mem.set('look',enc(ST.look));mem.set('pet',ST.pet);mem.set('room',ST.room);mem.set('friends',ST.friends.slice(-60));mem.set('snd',ST.snd)};
@@ -95,21 +96,31 @@ function opts(keep){const o=$('.opts',ui);if(!o)return;const sc=keep?$$('.strip'
 function petHome(){me.petSet({pt:ST.pet.t,pc:ST.pet.c,pn:ST.pet.t?ST.pet.n:''});}
 function refresh(){me.mini.set(ST.look);save()}
 
+// ================= קוד כניסה =================
+let pin='',gateBusy=0,tries=0;
+function startGate(msg){startHome();pin='';gateUI(msg)}
+function gateUI(msg,bad){const d=DIM==='h3'?'הכיתה':'הגן';ui.innerHTML=topbar()+`<div class="sheet gate"><h2>${msg||`מה הקוד של ${d}?`}</h2><div class="pin ${bad?'bad':''}" dir="ltr" role="status" aria-label="הוקלדו ${pin.length} ספרות מתוך 6">${[0,1,2,3,4,5].map(i=>`<i class="${i<pin.length?'f':''}">${pin[i]||''}</i>`).join('')}</div><div class="pad" dir="ltr">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<span></span><button data-k="0">0</button><button data-k="x" aria-label="מחיקה">⌫</button></div></div>`}
+async function gateKey(k){if(gateBusy||!$('.gate',ui))return;if(k==='x')pin=pin.slice(0,-1);else if(pin.length<6)pin+=k;SND.tap();gateUI();if(pin.length<6)return;
+  gateBusy=1;gateUI('בודקים…');let er=null;try{await join(pin)}catch(e){er=e}
+  if(!er){CODE=pin;mem.set('code',pin);tries=0;gateBusy=0;pin='';SND.win();me.mini.emote('dance');ST.name?homeUI():designUI();return}
+  const no=denied(er);if(!no)console.warn('memad: gate',er.message);if(no)tries++;pin='';SND.lose();me.mini.emote('sad');const m=no?'הקוד לא נכון. ננסה שוב?':'אין חיבור. בודקים את האינטרנט ומנסים שוב.';gateUI(m,1);speak(m);if(no&&tries>=5){await wait(15000);tries=3;if($('.gate',ui))gateUI()}gateBusy=0}
+addEventListener('keydown',e=>{if($('.gate',ui)){if(/^\d$/.test(e.key))gateKey(e.key);else if(e.key==='Backspace')gateKey('x')}});
+
 // ================= כניסה לממד =================
 const fade=$('#fade');const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function enter(){if(!ST.name)return needName();ui.innerHTML=topbar();SND.go();me.petSet(myRec());const con=startNet();path=[[2.7,.95],[7.7,.95],[9.35,.95]];
-  await new Promise(r=>{onPath=r;setTimeout(r,6500)});fade.textContent='';fade.style.background=DIM==='h3'?'#d9ccff':'#ffe9b8';fade.classList.add('on');await wait(430);fade.textContent='נכנסים…';await con;path=[];onPath=null;startWorld();await wait(200);fade.textContent='';fade.classList.remove('on')}
+  await new Promise(r=>{onPath=r;setTimeout(r,6500)});fade.textContent='';fade.style.background=DIM==='h3'?'#d9ccff':'#ffe9b8';fade.classList.add('on');await wait(430);fade.textContent='נכנסים…';await con;path=[];onPath=null;if(!net&&!practice)startGate('הקוד התחלף. מה הקוד החדש?');else startWorld();await wait(200);fade.textContent='';fade.classList.remove('on')}
 function needName(){designUI('b');$('.field').classList.add('bad');$('#nm').focus();speak('איך קוראים לך?')}
-async function startNet(){practice=false;net=null;if(QS.has('practice')||!CODE){practice=true;return}try{net=await connect(FB,CODE,LOCAL)}catch(e){console.warn('memad: offline',e&&e.message);practice=true}}
+async function startNet(){practice=false;net=null;if(PRACT){practice=true;return}try{net=await join(CODE)}catch(e){if(denied(e)){CODE='';mem.set('code','');return}console.warn('memad: offline',e&&e.message);practice=true}}
 const offs=[];
 function startWorld(){closeAll();mode='world';clearEnts();home?.dispose();home=null;world??=makeWorld(DIM);scene=world.scene;const r={...myRec(),x:0,z:-15,tx:(Math.random()-.5)*4,tz:-6.2+Math.random(),b:0,pad:0};me=new Ent(UID,r,{me:1});me.mini.yaw=0;ents.set(UID,me);arrived=time;for(const p of PADS){p.lb=label('pad','');p.txt=''}
   C.snap=1;C.zoom=C.zoom||1;C.tl.set(0,1,-9);tickWorld(0);worldUI();SND.pop();
-  if(net){const put=()=>{net.disc('players/'+UID);net.set('players/'+UID,{...me.r,x:+me.pos.x.toFixed(2),z:+me.pos.z.toFixed(2)}).catch(()=>{})};net.conn(on=>{if(on&&mode==='world')put()});
+  if(net){const put=()=>{net.disc('players/'+UID);net.set('players/'+UID,{...me.r,x:+me.pos.x.toFixed(2),z:+me.pos.z.toFixed(2)}).catch(()=>{})};offs.push(net.conn(on=>{if(on&&mode==='world')put()}));
     offs.push(net.child('players',(k,v)=>{if(k!==UID&&v&&v.n&&!ents.has(k)&&mode==='world'&&ents.size<46){ents.set(k,new Ent(k,v));count();SND.tap()}},(k,v)=>{if(k!==UID&&v&&v.n){const e=ents.get(k);e?e.upd(v):ents.set(k,new Ent(k,v))}},k=>{if(k!==UID){const e=ents.get(k);if(e){e.drop();ents.delete(k);count();if(talk===k)closeAll()}}}));
     offs.push(net.child('inv/'+UID,(k,v)=>invited(k,v),()=>{},()=>{if(invOpen){invOpen=null;$('.inv')?.remove()}}));net.disc('inv/'+UID);net.once('games').then(g=>{for(const k in g||{})if(!(g[k].c>Date.now()-36e5))net.remove('games/'+k)}).catch(()=>{})}
   const nb=practice?D.bots.length:1;for(let i=0;i<nb;i++){const L=randLook(),a=i*2.3+1,p=Math.random()<.6?1+Math.floor(Math.random()*8):0;const e=new Ent('z'+i,{n:practice?D.bots[i]:'רובי 🤖',l:enc(L),x:Math.sin(a)*7,z:Math.cos(a)*6+2,pt:p,pc:i%PCOL.length,pn:''},{bot:1});e.nx=time+1+i;ents.set('z'+i,e)}
-  count();if(practice)toast(`<p class="sm">${CODE?'אין כרגע חיבור לחברים.':`נכנסתם בלי הקישור ${DIM==='h3'?'של הכיתה':'של הגן'}.`} בינתיים משחקים עם ממדונים של המחשב.</p>`,7000)}
-function leaveWorld(){if(mode!=='world')return;if(play)endPlay(true);offs.splice(0).forEach(f=>f&&f());if(net){net.conn(()=>{});net.undisc('players/'+UID);net.remove('players/'+UID);net.remove('inv/'+UID)}net=null;talk=null;PADS.forEach(p=>p.lb=null)}
+  count();if(practice)toast(`<p class="sm">${PRACT?'זה ממד לאימון.':'אין כרגע חיבור לחברים.'} בינתיים משחקים עם ממדונים של המחשב.</p>`,7000)}
+function leaveWorld(){if(mode!=='world')return;if(play)endPlay(true);offs.splice(0).forEach(f=>f&&f());if(net){net.undisc('players/'+UID);net.remove('players/'+UID);net.remove('inv/'+UID)}net=null;talk=null;PADS.forEach(p=>p.lb=null)}
 async function goHome(){if(mode!=='world'||fade.classList.contains('on'))return;fade.classList.add('on');await wait(400);startHome();await wait(120);fade.classList.remove('on')}
 const upd=o=>{Object.assign(me.r,o);net?.update('players/'+UID,o).catch(()=>{})};
 let lastPos=0,posT=null;function sendPos(force){const n=performance.now();clearTimeout(posT);if(!force&&n-lastPos<330){posT=setTimeout(()=>sendPos(1),340);return}lastPos=n;if(mode==='world')upd({x:+me.pos.x.toFixed(2),z:+me.pos.z.toFixed(2),tx:+me.tg.x.toFixed(2),tz:+me.tg.z.toFixed(2)})}
@@ -212,7 +223,7 @@ for(const n of ['pointerup','pointercancel'])cv.addEventListener(n,e=>{pts.delet
 cv.addEventListener('wheel',e=>{C.zoom=Math.min(1.7,Math.max(.6,(C.zoom||1)*(1+Math.sign(e.deltaY)*.08)))},{passive:true});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 
-ui.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ui.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.k!==undefined)return void gateKey(d.k);
   if(d.tab){tab=d.tab;SND.tap();$('.design').dataset.tab=tab;$$('.design .tabs button').forEach(x=>x.classList.toggle('on',x===b));b.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});return opts()}
   if(d.f!==undefined){const i=+d.i;SND.tap();if(d.f==='petc'){ST.pet.c=i;petHome();save()}else if(d.f==='rw'||d.f==='rf'){ST.room[d.f[1]]=i;rebuildHome();save()}else{ST.look[d.f]=i;if(d.f==='t'&&i&&[5,6].includes(i)&&ST.look.h!==8)ST.look.h=0;if(d.f==='h'&&i&&i!==8&&[5,6].includes(ST.look.t))ST.look.t=0;refresh();if(!/c$/.test(d.f))me.mini.emote('jump')}
     const multi=!/c$/.test(d.f)||d.f==='c';if(multi||PARTS[tab])opts(1);return}
@@ -233,5 +244,5 @@ ui.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
 
 document.addEventListener('visibilitychange',()=>{last=performance.now();if(!document.hidden&&mode==='world')for(const e of ents.values())if(!e.bot)e.pos.set(e.tg.x,e.pos.y,e.tg.z)});
 window.__M={get s(){return{mode,practice,ents,me,play,talk,C,slow,info:R.info.render,hidden}},begin,openTalk,go,startWorld,startNet,ST,goHome,cam};
-requestAnimationFrame(loop);startHome(!ST.name);
-if(!ST.name)speak('בואו נעצב ממדון!');
+requestAnimationFrame(loop);
+if(!CODE&&!PRACT){startGate();speak(DIM==='h3'?'מה הקוד?':'מה הקוד של הגן?')}else{startHome(!ST.name);if(!ST.name)speak('בואו נעצב ממדון!')}
