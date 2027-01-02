@@ -52,4 +52,4 @@ odd:{name:'יוצא 1',icon:'✋',group:1,how:'כף או גב? מי שלבד –
   return{key:r,msg:!inn?`עכשיו מ־${now.al.length} יוצא 1. מי ייצא?`:mine==null?`מ־${now.al.length} יוצא 1! כף או גב?`:'מחכים לכולם…',html:inn&&mine==null?`<div class="row2">${S.map((e,i)=>`<button class="tok" data-v="${i}"><b>${e}</b><span>${SN[i]}</span></button>`).join('')}</div>`:row(now.al,null)}},
   bot(c,s){let r=0;while(c.mv(r)[s]!=null)r++;const {al}=this.calc(c,r);if(al.length<=2||!al.includes(s))return null;if(r>0){const p=this.calc(c,r-1).al;if(p.some(i=>c.mv(r-1)[i]==null&&!c.left[i]))return null}return[r,Math.random()*2|0,r?3200:900]}}
 };
-export const ORDER={h3:['rps','pair','ttt','four','fast','mem'],hadar:['rps','fast','mem','ttt','pair']};
+export const ORDER={h3:['rps','pair','ttt','four','fast','mem'],hadar:['rps','four','mem','fast','ttt','pair']};

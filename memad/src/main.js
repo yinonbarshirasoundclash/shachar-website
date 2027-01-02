@@ -2,7 +2,7 @@ import * as T from 'three';
 import {Mini,Pet,PAL,PARTS,KEYS,enc,dec,randLook,PETS,PET_EMOJI,PCOL} from './mini.js';
 import {makeWorld,makeHome,homeGround,ground,PADS,TRAMPS,ROOM,TH} from './world.js';
 import {connect,denied} from './net.js';
-import {PH,CATS,DIMS,cleanName} from './data.js';
+import {PH,CATS,DIMS,cleanName,checkText} from './data.js';
 import {GAMES,ORDER} from './games.js';
 
 // הגדרות החיבור (מפתח צד-לקוח, ההגנה היא בכללי האבטחה של מסד הנתונים)
@@ -49,7 +49,7 @@ class Ent{ // ממדון בעולם (אני, ילד אחר או דמות מחש�
   petSet(r){const k=`${r.pt||0}.${r.pc||0}.${r.pn||''}`;if(k===this.pk)return;this.pk=k;if(this.pet){this.pet.dispose();this.pl?.remove();this.pet=null}if(r.pt){this.pet=new Pet(r.pt,r.pc,r.pn,!this.me);this.pet.g.position.set(this.pos.x-.9,0,this.pos.z-.4);scene.add(this.pet.g);this.pl=r.pn?label('pet',r.pn):null;this.v=undefined}}
   upd(r){const o=this.r;this.r=r;if(r.l!==o.l)this.mini.set(dec(r.l));if(r.n!==o.n)this.lb.firstChild.textContent=r.n;this.petSet(r);if(r.tx!=null&&(r.x!==o.x||r.z!==o.z||r.tx!==o.tx||r.tz!==o.tz)){this.tg.set(r.tx,0,r.tz);if(Math.hypot(r.x-this.pos.x,r.z-this.pos.z)>3.5)this.pos.set(r.x,0,r.z)}
     if(r.s&&r.s.k!==this.sk){this.sk=r.s.k;said(this,r.s)}if(r.e&&r.e.k!==this.ek){this.ek=r.e.k;this.mini.emote(r.e.i)}this.lb.classList.toggle('busy',!!r.b)}
-  bubble(i){const p=PH[i];if(!p)return;this.lb.querySelector('p')?.remove();const e=document.createElement('p');e.textContent=p[0]+' '+p[1];this.lb.prepend(e);clearTimeout(this.bt);this.bt=setTimeout(()=>e.remove(),5200)}
+  bubble(i,t){const p=t?['✏️',t]:PH[i];if(!p)return;this.lb.querySelector('p')?.remove();const e=document.createElement('p');e.textContent=t||p[0]+' '+p[1];this.lb.prepend(e);clearTimeout(this.bt);this.bt=setTimeout(()=>e.remove(),5200)}
   tick(dt){const dx=this.tg.x-this.pos.x,dz=this.tg.z-this.pos.z,d=Math.hypot(dx,dz);let sp=0;if(d>.07){sp=Math.min(mode==='home'?3.1:4.6,d*5+.6);const st=Math.min(sp*dt,d);this.pos.x+=dx/d*st;this.pos.z+=dz/d*st;this.mini.wantYaw=Math.atan2(dx,dz)}else{if(this.mv&&this.me&&mode==='world')setTimeout(()=>sendPos(1),60);if(this.faceTo!=null)this.mini.wantYaw=this.faceTo}this.mv=d>.07;
     if(world&&mode==='world')world.fix(this.pos);if(this.me&&d>.07){this.stuck=(Math.hypot(this.pos.x-(this.lx??0),this.pos.z-(this.lz??0))<.006)?(this.stuck||0)+dt:0;this.lx=this.pos.x;this.lz=this.pos.z;if(this.stuck>.35){this.tg.copy(this.pos);this.stuck=0;sendPos(1)}}
     const gr=mode==='world'?ground:homeGround;this.pos.y+=(gr(this.pos.x,this.pos.z)-this.pos.y)*(1-Math.exp(-16*dt));
@@ -116,7 +116,7 @@ async function startNet(){practice=false;net=null;if(PRACT){practice=true;return
 const offs=[];
 function startWorld(){closeAll();mode='world';clearEnts();home?.dispose();home=null;world??=makeWorld(DIM);scene=world.scene;const r={...myRec(),x:0,z:-15,tx:(Math.random()-.5)*4,tz:-6.2+Math.random(),b:0,pad:0};me=new Ent(UID,r,{me:1});me.mini.yaw=0;ents.set(UID,me);arrived=time;for(const p of PADS){p.lb=label('pad','');p.txt=''}
   C.snap=1;C.zoom=C.zoom||1;C.tl.set(0,1,-9);tickWorld(0);worldUI();SND.pop();
-  if(net){const put=()=>{net.disc('players/'+UID);net.set('players/'+UID,{...me.r,x:+me.pos.x.toFixed(2),z:+me.pos.z.toFixed(2)}).catch(()=>{})};offs.push(net.conn(on=>{if(on&&mode==='world')put()}));
+  if(net){const put=()=>{net.disc('players/'+UID);net.set('players/'+UID,{...me.r,x:+me.pos.x.toFixed(2),z:+me.pos.z.toFixed(2)}).then(()=>canWrite||net?.set('players/'+UID+'/s',{i:-1,k:'0',t:'·'}).then(()=>{canWrite=true})).catch(()=>{})};offs.push(net.conn(on=>{if(on&&mode==='world')put()}));
     offs.push(net.child('players',(k,v)=>{if(k!==UID&&v&&v.n&&!ents.has(k)&&mode==='world'&&ents.size<46){ents.set(k,new Ent(k,v));count();SND.tap()}},(k,v)=>{if(k!==UID&&v&&v.n){const e=ents.get(k);e?e.upd(v):ents.set(k,new Ent(k,v))}},k=>{if(k!==UID){const e=ents.get(k);if(e){e.drop();ents.delete(k);count();if(talk===k)closeAll()}}}));
     offs.push(net.child('inv/'+UID,(k,v)=>invited(k,v),()=>{},()=>{if(invOpen){invOpen=null;$('.inv')?.remove()}}));net.disc('inv/'+UID);net.once('games').then(g=>{for(const k in g||{})if(!(g[k].c>Date.now()-36e5))net.remove('games/'+k)}).catch(()=>{})}
   const nb=practice?D.bots.length:1;for(let i=0;i<nb;i++){const L=randLook(),a=i*2.3+1,p=Math.random()<.6?1+Math.floor(Math.random()*8):0;const e=new Ent('z'+i,{n:practice?D.bots[i]:'רובי 🤖',l:enc(L),x:Math.sin(a)*7,z:Math.cos(a)*6+2,pt:p,pc:i%PCOL.length,pn:''},{bot:1});e.nx=time+1+i;ents.set('z'+i,e)}
@@ -156,16 +156,22 @@ function pads(){const mine=PADS.find(p=>onPad(me,p)),id=mine&&!play?mine.id:0;if
     if(on.length>=p.id&&on[0]===me&&!play){p.w=(p.w||0)+1;if(p.w>4){p.w=0;begin('odd',on.slice(0,p.id),true)}}else p.w=0}}
 
 // ================= שיחה =================
-const logs={};
-function addLog(id,mine,i){(logs[id]??=[]).push([mine,i]);logs[id]=logs[id].slice(-12)}
-function said(e,s){if(hidden.has(e.id)||!PH[s.i])return;e.bubble(s.i);if(s.to===UID){addLog(e.id,0,s.i);SND.msg();speak(PH[s.i][1]);if(talk===e.id)talkUI(e.id);else if(!play)toast(`<img src="${face(e.r.l)}" alt=""><div><b>${esc(e.r.n)}</b><br>${PH[s.i][0]} ${PH[s.i][1]}</div><button class="btn mint" data-t="${e.id}">לענות</button>`,7000)}}
-function sayIt(i,to){const s={i,k:Math.random().toString(36).slice(2,7)};if(to)s.to=to;upd({s});me.bubble(i);SND.pop();speak(PH[i][1]);if(to){addLog(to,1,i);const e=ents.get(to);if(e&&e.bot){const a=PH[i][2];setTimeout(()=>{if(ents.get(to)===e)botSay(e,a[Math.random()*a.length|0]??30,UID)},1300+Math.random()*900)}}}
+const logs={};let canWrite=false,draft='',lastTxt=0;
+const line=(i,t)=>t?esc(t):`${PH[i][0]} ${PH[i][1]}`,FREE=[20,21,30,31,26,14];
+function addLog(id,mine,i,t){(logs[id]??=[]).push([mine,i,t||'']);logs[id]=logs[id].slice(-12)}
+function said(e,s){if(hidden.has(e.id))return;let t='';if(s.t){if(s.t==='·')return;t=checkText(s.t).t;if(!t)return}else if(!PH[s.i])return;
+  e.bubble(s.i,t);if(s.to===UID){addLog(e.id,0,s.i,t);SND.msg();speak(t||PH[s.i][1]);if(talk===e.id)talkUI(e.id);else if(!play)toast(`<img src="${face(e.r.l)}" alt=""><div><b>${esc(e.r.n)}</b><br>${line(s.i,t)}</div><button class="btn mint" data-t="${e.id}">לענות</button>`,7000)}}
+function sayIt(i,to,t){const s={i,k:Math.random().toString(36).slice(2,7)};if(to)s.to=to;if(t)s.t=t;upd({s});me.bubble(i,t);SND.pop();speak(t||PH[i][1]);if(to){addLog(to,1,i,t);const e=ents.get(to);if(e&&e.bot){const a=t?FREE:PH[i][2];setTimeout(()=>{if(ents.get(to)===e)botSay(e,a[Math.random()*a.length|0]??30,UID)},1300+Math.random()*900)}}}
+function sendText(){const f=$('#tx');if(!f)return;const now=performance.now(),c=checkText(f.value);if(c.why==='empty')return f.focus();if(now-lastTxt<1200)return;
+  if(c.why){SND.lose();const m=c.why==='info'?'בלי מספרי טלפון, כתובות וקישורים. שומרים על עצמנו.':'אי אפשר לשלוח את זה. ננסה במילים נעימות?';$('.wr').classList.remove('bad');void f.offsetWidth;$('.wr').classList.add('bad');$('.wn').textContent=m;speak(m);return}
+  lastTxt=now;draft='';f.value='';const to=talk;sayIt(-1,to,c.t);if(to)talkUI(to);else{f.blur();closeAll()}}
 let seg='play',cat=0;
-function openTalk(id){const e=ents.get(id);if(!e||play)return;talk=id;seg=(logs[id]||[]).some(x=>!x[0])?'say':'play';const dx=me.pos.x-e.pos.x,dz=me.pos.z-e.pos.z,d=Math.hypot(dx,dz)||1;if(d>2||d<1.2){const side=me.pos.x>=e.pos.x?1:-1;go(e.pos.x+side*1.75,e.pos.z+.25)}if(e.bot){e.tg.copy(e.pos);e.nx=time+30}SND.tap();talkUI(id)}
+function openTalk(id){const e=ents.get(id);if(!e||play)return;if(talk!==id)draft='';talk=id;seg=(logs[id]||[]).some(x=>!x[0])?'say':'play';const dx=me.pos.x-e.pos.x,dz=me.pos.z-e.pos.z,d=Math.hypot(dx,dz)||1;if(d>2||d<1.2){const side=me.pos.x>=e.pos.x?1:-1;go(e.pos.x+side*1.75,e.pos.z+.25)}if(e.bot){e.tg.copy(e.pos);e.nx=time+30}SND.tap();talkUI(id)}
+const writer=()=>canWrite||practice?`<div class="field wr"><input id="tx" maxlength="60" autocomplete="off" enterkeyhint="send" placeholder="לכתוב משהו…" aria-label="לכתוב הודעה"><button class="btn mint" data-a="send">שליחה</button></div><p class="wn sm" role="status"></p>`:'';
 const sayBtns=(a,c='')=>`<div class="say ${c}">${a.map(i=>`<button data-s="${i}"><i>${PH[i][0]}</i>${PH[i][1]}</button>`).join('')}</div>`;
-function talkUI(id){const e=ents.get(id);$('.sheet',ui)?.remove();$('.dock')?.style.setProperty('display','none');const L=id?(logs[id]||[]):[],li=L.at(-1);const s=document.createElement('div');s.className='sheet talk';
-  const cats=CATS[DIM];const body=id&&seg==='play'?`<div class="gl">${ORDER[DIM].map(g=>`<button data-g="${g}"><b>${GAMES[g].icon}</b>${GAMES[g].name}</button>`).join('')}</div>`:`${L.length?`<div class="log">${L.slice(-3).map(([m,i])=>`<p class="${m?'m':''}">${PH[i][0]} ${PH[i][1]}</p>`).join('')}</div>`:''}${li&&!li[0]?sayBtns(PH[li[1]][2],'rep'):''}<div class="tabs">${cats.map((c,i)=>`<button data-c="${i}" class="${i===cat?'on':''}">${c[0]}</button>`).join('')}</div>${sayBtns(cats[cat][1])}`;
-  s.innerHTML=(id?`<div class="hd"><img src="${face(e.r.l)}" alt=""><div><h2>${esc(e.r.n)}</h2>${e.r.pt?`<p class="sm">${PET_EMOJI[e.r.pt]} ${esc(e.r.pn||PETS[e.r.pt])}</p>`:''}</div>${e.bot?'':`<button class="x" data-a="hide" aria-label="להסתיר את הממדון הזה">🙈</button>`}<button class="x" data-a="close" aria-label="סגירה">✕</button></div><div class="seg"><button data-seg="play" class="${seg==='play'?'on':''}">🎮 לשחק</button><button data-seg="say" class="${seg==='say'?'on':''}">💬 לדבר</button></div>`:`<div class="hd"><div><h2>להגיד לכולם</h2></div><button class="x" data-a="close" aria-label="סגירה">✕</button></div>`)+`<div class="opts">${body}</div>`;ui.append(s)}
+function talkUI(id){const e=ents.get(id),foc=document.activeElement?.id==='tx';$('.sheet',ui)?.remove();$('.dock')?.style.setProperty('display','none');const L=id?(logs[id]||[]):[],li=L.at(-1);const s=document.createElement('div');s.className='sheet talk';
+  const cats=CATS[DIM];const body=id&&seg==='play'?`<div class="gl">${ORDER[DIM].map(g=>`<button data-g="${g}"><b>${GAMES[g].icon}</b>${GAMES[g].name}</button>`).join('')}</div>`:`${L.length?`<div class="log">${L.slice(-3).map(([m,i,t])=>`<p class="${m?'m':''}">${line(i,t)}</p>`).join('')}</div>`:''}${writer()}${li&&!li[0]?sayBtns(li[2]?FREE:PH[li[1]][2],'rep'):''}<div class="tabs">${cats.map((c,i)=>`<button data-c="${i}" class="${i===cat?'on':''}">${c[0]}</button>`).join('')}</div>${sayBtns(cats[cat][1])}`;
+  s.innerHTML=(id?`<div class="hd"><img src="${face(e.r.l)}" alt=""><div><h2>${esc(e.r.n)}</h2>${e.r.pt?`<p class="sm">${PET_EMOJI[e.r.pt]} ${esc(e.r.pn||PETS[e.r.pt])}</p>`:''}</div>${e.bot?'':`<button class="x" data-a="hide" aria-label="להסתיר את הממדון הזה">🙈</button>`}<button class="x" data-a="close" aria-label="סגירה">✕</button></div><div class="seg"><button data-seg="play" class="${seg==='play'?'on':''}">🎮 לשחק</button><button data-seg="say" class="${seg==='say'?'on':''}">💬 לדבר</button></div>`:`<div class="hd"><div><h2>להגיד לכולם</h2></div><button class="x" data-a="close" aria-label="סגירה">✕</button></div>`)+`<div class="opts">${body}</div>`;ui.append(s);const f=$('#tx',s);if(f){f.value=draft;f.oninput=()=>{draft=f.value;$('.wn',s).textContent=''};f.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();sendText()}};if(foc)f.focus()}}
 function closeAll(){talk=null;tj++;$('.sheet',ui)?.remove();$('.dock')?.style.removeProperty('display');if(mode==='world'&&me)me.faceTo=null}
 let tt;function toast(h,ms=4000,cls=''){$('.toast:not(.inv)',ui)?.remove();const t=document.createElement('div');t.className='toast '+cls;t.innerHTML=h;ui.append(t);if(ms){clearTimeout(tt);tt=setTimeout(()=>t.remove(),ms)}return t}
 
@@ -239,10 +245,12 @@ ui.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
     case'dice':{const n=randLook();ST.look=n;refresh();me.mini.emote('spin');SND.pop();opts(1);break}
     case'petgo':ST.pet.w=ST.pet.w?0:1;save();SND.tap();opts(1);break;
     case'done':ST.name=cleanName($('#nm').value);if(!ST.name){$('.field').classList.remove('bad');void b.offsetWidth;$('.field').classList.add('bad');$('#nm').focus();speak('איך קוראים לך?');break}save();SND.win();tj++;me.mini.emote('dance');me.lb.firstChild.textContent=ST.name;homeUI();break;
-    case'home':goHome();break;case'close':closeAll();break;case'sayall':SND.tap();talk=null;seg='say';talkUI(null);break;
+    case'home':goHome();break;case'close':draft='';closeAll();break;case'send':sendText();break;case'sayall':SND.tap();talk=null;seg='say';talkUI(null);break;
     case'hide':{const o=ents.get(talk);if(o){hidden.add(o.id);toast('<p class="sm">הממדון הזה מוסתר אצלך עד היציאה מהממד.</p>')}closeAll();break}
     case'cancel':case'quit':endPlay(true);break;case'again':if(play){SND.tap();play.store.set(`again/${play.g}/${play.me}`,1)}break}});
 
+// מקלדת הטלפון: מרימים את החלון מעליה
+if(window.visualViewport){const f=()=>{const v=visualViewport,b=Math.max(0,innerHeight-v.height-v.offsetTop);const k=b>90;ui.style.bottom=k?b+'px':'';ui.style.top=k?v.offsetTop+'px':'';document.body.classList.toggle('kb',k)};visualViewport.addEventListener('resize',f);visualViewport.addEventListener('scroll',f)}
 document.addEventListener('visibilitychange',()=>{last=performance.now();if(!document.hidden&&mode==='world')for(const e of ents.values())if(!e.bot)e.pos.set(e.tg.x,e.pos.y,e.tg.z)});
 window.__M={get s(){return{mode,practice,ents,me,play,talk,C,slow,info:R.info.render,hidden}},begin,openTalk,go,startWorld,startNet,ST,goHome,cam};
 requestAnimationFrame(loop);
