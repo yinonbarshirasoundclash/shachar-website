@@ -1,0 +1,237 @@
+import * as T from 'three';
+import {Mini,Pet,PAL,PARTS,KEYS,enc,dec,randLook,PETS,PET_EMOJI,PCOL} from './mini.js';
+import {makeWorld,makeHome,homeGround,ground,PADS,TRAMPS,ROOM,TH} from './world.js';
+import {connect} from './net.js';
+import {PH,CATS,DIMS,cleanName} from './data.js';
+import {GAMES,ORDER} from './games.js';
+
+// הגדרות החיבור (מפתח צד-לקוח, ההגנה היא בכללי האבטחה של מסד הנתונים)
+const FB=window.MEMAD_FB||{apiKey:"AIzaSyD7sKuUAYOaeJZ2M5Ks--g-6fIpmHuo49Y",authDomain:"nba-quiz-edushow.firebaseapp.com",databaseURL:"https://nba-quiz-edushow-default-rtdb.europe-west1.firebasedatabase.app",projectId:"nba-quiz-edushow",appId:"1:611165713148:web:17052baac7c11c6e789d79"};
+const DIM=window.MEMAD_DIM,D=DIMS[DIM],QS=new URLSearchParams(location.search),LOCAL=QS.get('net')==='local';
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],ui=$('#ui'),labels=$('#labels'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const mem={get(k,d){try{return JSON.parse(localStorage.getItem('memad-'+DIM+'-'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('memad-'+DIM+'-'+k,JSON.stringify(v))}catch(e){}}};
+// הקוד של הכיתה מגיע בקישור (אחרי הסולמית) ונשמר במכשיר
+let CODE=(location.hash.match(/k=([a-z0-9-]{4,40})/i)||[])[1]||mem.get('code','');if(CODE)mem.set('code',CODE);
+const ST={name:mem.get('name',''),look:dec(mem.get('look','')),pet:mem.get('pet',{t:0,c:0,n:'',w:1}),room:mem.get('room',{w:DIM==='h3'?0:5,f:0,i:DIM==='h3'?24:33}),friends:mem.get('friends',[]),snd:mem.get('snd',1)};
+if(!mem.get('look',''))ST.look=randLook();
+const save=()=>{mem.set('name',ST.name);mem.set('look',enc(ST.look));mem.set('pet',ST.pet);mem.set('room',ST.room);mem.set('friends',ST.friends.slice(-60));mem.set('snd',ST.snd)};
+const UID='u'+Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-3);
+
+// ---- צלילים והקראה ----
+let AC;const wake=()=>{try{AC??=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}};addEventListener('pointerdown',wake,{passive:true});
+function beep(notes,type='sine',v=.12,len=.13){if(!ST.snd||!AC)return;notes.forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+i*.085;o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.012);g.gain.exponentialRampToValueAtTime(.0008,t+len);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+len+.02)})}
+const SND={tap:()=>beep([620],'triangle',.07,.07),pop:()=>beep([520,780],'sine',.1),msg:()=>beep([880,1174],'sine',.09),win:()=>beep([523,659,784,1046],'triangle',.13,.22),pt:()=>beep([784,1046],'triangle',.11),lose:()=>beep([440,370],'sine',.07,.2),go:()=>beep([392,523,659,784,1046,1318],'sine',.09,.25),boing:()=>beep([300,520],'sine',.06,.1)};
+function speak(t){if(!ST.snd||!D.voice||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.replace(/״/g,'').replace(/מ־/g,'מ '));u.lang='he-IL';u.rate=.92;const v=speechSynthesis.getVoices().find(v=>/^(he|iw)/i.test(v.lang));if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}}
+
+// ---- מנוע ----
+const R=new T.WebGLRenderer({canvas:$('#c'),antialias:true,powerPreference:'high-performance'});R.toneMapping=T.NeutralToneMapping;R.toneMappingExposure=1.06;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFShadowMap;
+const cam=new T.PerspectiveCamera(42,1,.1,160);let W=1,Hh=1,dpr=Math.min(devicePixelRatio||1,2);
+const size=()=>{W=innerWidth;Hh=innerHeight;R.setPixelRatio(dpr);R.setSize(W,Hh,false);cam.aspect=W/Hh;cam.updateProjectionMatrix()};addEventListener('resize',size);size();
+const C={look:new T.Vector3(0,1,0),d:9,pitch:.5,yaw:0,ox:0,oy:0,tl:new T.Vector3(0,1,0),td:9,tp:.5,ty:0,snap:1};
+function camera(dt){const k=C.snap?1:1-Math.exp(-4.5*dt);C.snap=0;C.look.lerp(C.tl,k);C.d+=(C.td-C.d)*k;C.pitch+=(C.tp-C.pitch)*k;C.yaw+=(C.ty-C.yaw)*k;
+  const s=$('.sheet',ui);let ox=0,oy=0;if(s){const r=s.getBoundingClientRect();if(W>=820||Hh<=480)ox=-(W-r.left)/2;else oy=(Hh-s.offsetHeight>0?s.offsetHeight:0)/2}C.ox+=(ox-C.ox)*k;C.oy+=(oy-C.oy)*k;
+  cam.setViewOffset(W,Hh,-C.ox,C.oy,W,Hh);const c=Math.cos(C.pitch);cam.position.set(C.look.x+Math.sin(C.yaw)*c*C.d,C.look.y+Math.sin(C.pitch)*C.d,C.look.z+Math.cos(C.yaw)*c*C.d);cam.lookAt(C.look)}
+// תמונות קטנות של ממדונים
+const TR=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});TR.setSize(144,144,false);TR.toneMapping=T.NeutralToneMapping;const TS=new T.Scene(),TC=new T.PerspectiveCamera(26,1,.1,30);TS.add(new T.HemisphereLight('#ffffff','#a99ad6',2.1));{const s=new T.DirectionalLight('#fff',2.1);s.position.set(2,4,5);TS.add(s)}
+function shoot(obj,y,d,yaw=0){TS.add(obj);TC.position.set(Math.sin(yaw)*d,y+d*.12,Math.cos(yaw)*d);TC.lookAt(0,y,0);TR.render(TS,TC);obj.removeFromParent();return TR.domElement}
+const faces={};function face(l){if(faces[l])return faces[l];const m=new Mini(dec(l),1);m.update(.016);const u=shoot(m.g,1.0,4.1,.22).toDataURL();m.dispose();return faces[l]=u}
+
+// ---- מצב ----
+let mode='',scene=null,world=null,home=null,net=null,practice=false,me=null,myPet=null,time=0,play=null,talk=null,invOpen=null,arrived=0,ents=new Map(),hidden=new Set(),padAt=0;
+const worldPos=new T.Vector3();
+function label(cls,txt){const e=document.createElement('div');e.className='lb '+cls;e.innerHTML=`<b>${esc(txt)}</b>`;labels.append(e);return e}
+function place(el,x,y,z,sc=1){worldPos.set(x,y,z).project(cam);const v=worldPos.z<1&&Math.abs(worldPos.x)<1.3&&Math.abs(worldPos.y)<1.3;el.style.display=v?'':'none';if(v){const px=(worldPos.x+1)/2*W,py=(1-worldPos.y)/2*Hh;el.style.transform=`translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%) scale(${sc.toFixed(2)})`;el.style.zIndex=Math.round((1-worldPos.z)*1e5)}}
+
+class Ent{ // ממדון בעולם (אני, ילד אחר או דמות מחשב)
+  constructor(id,r,o={}){this.id=id;this.bot=o.bot;this.me=o.me;this.r=r;this.mini=new Mini(dec(r.l),!o.me);this.pos=this.mini.g.position;this.pos.set(r.x||0,0,r.z||0);this.tg=new T.Vector3(r.tx??r.x??0,0,r.tz??r.z??0);this.sp=0;this.air=0;this.lb=label(o.me?'me':'',r.n);this.petSet(r);this.sk=r.s&&r.s.k;this.ek=r.e&&r.e.k;scene.add(this.mini.g)}
+  petSet(r){const k=`${r.pt||0}.${r.pc||0}.${r.pn||''}`;if(k===this.pk)return;this.pk=k;if(this.pet){this.pet.dispose();this.pl?.remove();this.pet=null}if(r.pt){this.pet=new Pet(r.pt,r.pc,r.pn,!this.me);this.pet.g.position.set(this.pos.x-.9,0,this.pos.z-.4);scene.add(this.pet.g);this.pl=r.pn?label('pet',r.pn):null;this.v=undefined}}
+  upd(r){const o=this.r;this.r=r;if(r.l!==o.l)this.mini.set(dec(r.l));if(r.n!==o.n)this.lb.firstChild.textContent=r.n;this.petSet(r);if(r.tx!=null&&(r.x!==o.x||r.z!==o.z||r.tx!==o.tx||r.tz!==o.tz)){this.tg.set(r.tx,0,r.tz);if(Math.hypot(r.x-this.pos.x,r.z-this.pos.z)>3.5)this.pos.set(r.x,0,r.z)}
+    if(r.s&&r.s.k!==this.sk){this.sk=r.s.k;said(this,r.s)}if(r.e&&r.e.k!==this.ek){this.ek=r.e.k;this.mini.emote(r.e.i)}this.lb.classList.toggle('busy',!!r.b)}
+  bubble(i){const p=PH[i];if(!p)return;this.lb.querySelector('p')?.remove();const e=document.createElement('p');e.textContent=p[0]+' '+p[1];this.lb.prepend(e);clearTimeout(this.bt);this.bt=setTimeout(()=>e.remove(),5200)}
+  tick(dt){const dx=this.tg.x-this.pos.x,dz=this.tg.z-this.pos.z,d=Math.hypot(dx,dz);let sp=0;if(d>.07){sp=Math.min(mode==='home'?3.1:4.6,d*5+.6);const st=Math.min(sp*dt,d);this.pos.x+=dx/d*st;this.pos.z+=dz/d*st;this.mini.wantYaw=Math.atan2(dx,dz)}else{if(this.mv&&this.me&&mode==='world')setTimeout(()=>sendPos(1),60);if(this.faceTo!=null)this.mini.wantYaw=this.faceTo}this.mv=d>.07;
+    if(world&&mode==='world')world.fix(this.pos);if(this.me&&d>.07){this.stuck=(Math.hypot(this.pos.x-(this.lx??0),this.pos.z-(this.lz??0))<.006)?(this.stuck||0)+dt:0;this.lx=this.pos.x;this.lz=this.pos.z;if(this.stuck>.35){this.tg.copy(this.pos);this.stuck=0;sendPos(1)}}
+    const gr=mode==='world'?ground:homeGround;this.pos.y+=(gr(this.pos.x,this.pos.z)-this.pos.y)*(1-Math.exp(-16*dt));
+    let air=0;if(mode==='world'){const tr=TRAMPS.find(t=>Math.hypot(this.pos.x-t.x,this.pos.z-t.z)<t.r);if(tr){this.tt=(this.tt||0)+dt;const s=Math.abs(Math.sin(this.tt*3.6));air=.3+s*2.1;if(this.me&&s<.12&&this.tt-(this.tb||0)>.4){this.tb=this.tt;SND.boing()}}else this.tt=this.tb=0}
+    this.mini.update(dt,sp,air);if(this.pet)this.pet.update(dt,this.pos,gr)}
+  tags(){const dist=cam.position.distanceTo(this.pos),s=Math.min(1.1,Math.max(.8,13/dist));const y=this.pos.y+this.mini.H+this.mini.in.position.y+.22;this.top=y;place(this.lb,this.pos.x,y,this.pos.z,s);if(this.pl){if(dist<15&&(this.me||mode==='home'||dist<13)){const g=this.pet.g.position;place(this.pl,g.x,g.y+this.pet.H+.12+this.pet.in.position.y,g.z,s)}else this.pl.style.display='none'}}
+  vis(v){if(v===this.v)return;this.v=v;this.mini.g.visible=v;if(this.pet)this.pet.g.visible=v;this.lb.style.visibility=v?'':'hidden';if(this.pl)this.pl.style.visibility=v?'':'hidden'}
+  drop(){this.mini.dispose();this.pet?.dispose();this.lb.remove();this.pl?.remove();clearTimeout(this.bt)}
+}
+const myRec=()=>({n:ST.name,l:enc(ST.look),pt:ST.pet.w?ST.pet.t:0,pc:ST.pet.c,pn:ST.pet.w&&ST.pet.t?ST.pet.n:''});
+function clearEnts(){for(const e of ents.values())e.drop();ents.clear();$$('.lb',labels).forEach(e=>e.remove())}
+
+// ---- לולאה ----
+let last=performance.now(),slow=0,fps=0;
+function loop(now){requestAnimationFrame(loop);const raw=(now-last)/1000;last=now;const dt=Math.min(raw,.05);time+=dt;
+  if(raw<.5){slow+=(raw-slow)*.03;if(time-fps>4){fps=time;if(slow>.034){if(dpr>1){dpr=Math.max(1,dpr-.5);size()}else if(R.shadowMap.enabled){R.shadowMap.enabled=false;scene?.traverse(o=>{if(o.material)o.material.needsUpdate=true})}}}}
+  if(!scene)return;if(mode==='world')tickWorld(dt);else tickHome(dt);for(const e of ents.values())e.tick(dt);(mode==='world'?world:home).update(time);
+  if(mode==='world'){const s=scene.userData.sun;s.target.position.copy(C.look);s.position.set(C.look.x+7,14,C.look.z+8)}
+  camera(dt);R.render(scene,cam);for(const e of ents.values())e.tags();if(mode==='world')for(const p of PADS)if(p.lb)if(play&&play.pl.includes(UID)&&play.pl.length===p.id)p.lb.style.display='none';else place(p.lb,p.x,.9,p.z-p.r*.6,Math.min(1,15/cam.position.distanceTo(worldPos.set(p.x,0,p.z))))}
+
+// ================= הבית =================
+let path=[],onPath=null;
+function startHome(design){closeAll();leaveWorld();mode='home';clearEnts();home?.dispose();home=makeHome(DIM,ST.room);scene=home.scene;me=new Ent('me',{...myRec(),pt:ST.pet.t,pn:ST.pet.t?ST.pet.n:'',x:.3,z:.6},{me:1});me.mini.yaw=.15;me.faceTo=.15;ents.set('me',me);C.snap=1;design?designUI():homeUI()}
+function rebuildHome(){const h=makeHome(DIM,ST.room);for(const e of ents.values()){h.scene.add(e.mini.g);if(e.pet)h.scene.add(e.pet.g)}home.dispose();home=h;scene=h.scene}
+function tickHome(){const des=$('.design',ui);if(path.length){const p=path[0];me.tg.set(p[0],0,p[1]);if(Math.hypot(me.pos.x-p[0],me.pos.z-p[1])<.25){path.shift();if(!path.length&&onPath){const f=onPath;onPath=null;f()}}C.tl.set(me.pos.x,me.pos.y+1,me.pos.z*.5+.4);C.td=fit(6);C.tp=.32;C.ty=.15}
+  else if(des){const room=des.dataset.tab==='room',pet=des.dataset.tab==='pet';if(room){C.tl.set(-.1,1.6,-.4);C.td=fit(6.6);C.tp=.34;C.ty=.2}else{C.tl.set(me.pos.x-(pet?.35:0),.92,me.pos.z);C.td=fit(pet?3.3:2.5,3.1);C.tp=.13;C.ty=0}me.faceTo=des.dataset.tab==='k'?Math.PI-.55:Math.sin(time*.7)*.35}
+  else{C.tl.set(.35,1.35,0);C.td=fit(6.9);C.tp=.34;C.ty=.16;me.faceTo=.15}}
+// מרחק מצלמה כך שרוחב w ייכנס למסך
+function fit(w,min=0){const s=$('.sheet',ui),side=s&&(W>=820||Hh<=480);const aw=side?s.getBoundingClientRect().left:W,ah=s&&!side?Hh-s.offsetHeight:Hh,t=Math.tan(cam.fov*Math.PI/360);return Math.max(w/2/(t*aw/Hh),(w*.62)/2/(t*ah/Hh),min)}
+function topbar(r=''){return `<div class="top"><h1>${D.name}</h1><span class="sp"></span>${r}<button class="ic" data-a="snd" aria-label="צלילים">${ST.snd?'🔊':'🔇'}</button></div>`}
+function homeUI(){ui.innerHTML=topbar()+`<div class="homeb"><button class="btn hot big" data-a="enter">להיכנס לממד ✨</button><div class="r"><button class="btn pale" data-a="design">🎨 לעצב</button><button class="btn pale" data-a="pet">${ST.pet.t?PET_EMOJI[ST.pet.t]+' '+(ST.pet.w?'באה איתי':'נשארת בבית'):'🐾 להביא חיה'}</button><button class="btn pale" data-a="room">🛋️ החדר</button></div></div>`;
+  if(ST.pet.t){const b=$('[data-a=pet]',ui);b.textContent=`${PET_EMOJI[ST.pet.t]} ${ST.pet.n||PETS[ST.pet.t]}`}}
+const TABS=[['b','🫧','גוף',['b','p']],['e','👀','פנים',['e','m']],['t','🐰','אוזניים ושיער',['t']],['w','👕','בגדים',['w']],['h','🧢','כובעים',['h']],['g','🕶️','משקפיים',['g']],['n','🎀','צוואר',['n']],['k','🎒','על הגב',['k']],['d','🎈','ביד',['d']],['pet','🐾','חיה',[]],['room','🛋️','החדר',[]]];
+let tab='b',tj=0;
+function designUI(t){if(t)tab=t;const first=!ST.name;ui.innerHTML=topbar(`<button class="ic" data-a="dice" aria-label="הפתעה">🎲</button>`)+`<div class="sheet design" data-tab="${tab}"><div class="field"><input id="nm" maxlength="12" autocomplete="off" placeholder="השם שלך (רק שם פרטי)" value="${esc(ST.name)}" aria-label="שם פרטי"><button class="btn mint" data-a="done">${first?'זה אני!':'סיימתי'}</button></div><div class="tabs">${TABS.map(x=>`<button data-tab="${x[0]}" class="${x[0]===tab?'on':''}">${x[1]} ${x[2]}</button>`).join('')}</div><div class="opts"></div></div>`;
+  $('#nm').oninput=e=>{ST.name=cleanName(e.target.value);me.lb.firstChild.textContent=ST.name||'?';$('.field').classList.remove('bad');save()};$('#nm').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};opts()}
+const colRow=(f,cur,pal=PAL)=>`<div class="strip">${pal.map((c,i)=>`<button class="sw ${i===cur?'on':''}" style="background:${c}" data-f="${f}" data-i="${i}" aria-label="צבע ${i+1}"></button>`).join('')}</div>`;
+function opts(keep){const o=$('.opts',ui);if(!o)return;const sc=keep?$$('.strip',o).map(s=>s.scrollLeft):[];const sy=keep?o.scrollTop:0;const tb=TABS.find(x=>x[0]===tab);let h='';
+  if(tab==='pet'){h=`<div class="strip">${PETS.map((p,i)=>`<button class="op ${i===ST.pet.t?'on':''}" data-pet="${i}"><div>${i?PET_EMOJI[i]:'✖️'}<span>${i?p:'בלי חיה'}</span></div></button>`).join('')}</div>`;if(ST.pet.t)h+=colRow('petc',ST.pet.c,PCOL)+`<div class="field"><input id="pn" maxlength="10" autocomplete="off" placeholder="איך קוראים לחיה?" value="${esc(ST.pet.n)}" aria-label="שם החיה"></div><button class="btn ${ST.pet.w?'mint':'pale'}" data-a="petgo">${ST.pet.w?'✓ באים יחד לממד':'החיה מחכה בבית'}</button>`}
+  else if(tab==='room')h=`<p class="sm">קירות</p>${colRow('rw',ST.room.w,ROOM.wall)}<p class="sm">רצפה</p>${colRow('rf',ST.room.f,ROOM.floor)}<div class="strip">${ROOM.items.map((n,i)=>`<button class="op ${ST.room.i>>i&1?'on':''}" data-ri="${i}"><div>${['🎈','🚩','⛺','🏀','🏆','🪴'][i]}<span>${n}</span></div></button>`).join('')}</div>`;
+  else for(const f of tb[3]){h+=`<div class="strip">${Array.from({length:PARTS[f].n},(_,i)=>`<button class="op ${ST.look[f]===i?'on':''}" data-f="${f}" data-i="${i}" aria-label="אפשרות ${i+1}"><canvas width="144" height="144"></canvas></button>`).join('')}</div>`;if(f==='b')h+=colRow('c',ST.look.c);const cf=PARTS[f].c;if(cf&&ST.look[f])h+=colRow(cf,ST.look[cf])}
+  o.innerHTML=h;$$('.strip',o).forEach((s,i)=>s.scrollLeft=sc[i]||0);o.scrollTop=sy;
+  const pn=$('#pn');if(pn)pn.oninput=()=>{ST.pet.n=cleanName(pn.value).slice(0,10);save();petHome()};
+  const job=++tj,cs=$$('canvas',o).map(c=>[c,c.parentNode.dataset]);(function nx(){if(job!==tj||!cs.length)return;const [c,d]=cs.shift();const l={...ST.look,[d.f]:+d.i};if(d.f==='t')l.h=0;if(d.f==='e')l.g=0;const m=new Mini(l,1);m.update(.016);const F={e:[1,2.5],m:[.85,2.3],g:[1,2.7],h:[1.15,3.5],t:[1.1,3.6],n:[.8,2.9],k:[.85,3.8,2.6],d:[.95,4]}[d.f]||[.85,3.7];c.getContext('2d').drawImage(shoot(m.g,...F),0,0);m.dispose();requestAnimationFrame(nx)})()}
+function petHome(){me.petSet({pt:ST.pet.t,pc:ST.pet.c,pn:ST.pet.t?ST.pet.n:''});}
+function refresh(){me.mini.set(ST.look);save()}
+
+// ================= כניסה לממד =================
+const fade=$('#fade');const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function enter(){if(!ST.name)return needName();ui.innerHTML=topbar();SND.go();me.petSet(myRec());const con=startNet();path=[[2.7,.95],[7.7,.95],[9.35,.95]];
+  await new Promise(r=>{onPath=r;setTimeout(r,6500)});fade.textContent='';fade.style.background=DIM==='h3'?'#d9ccff':'#ffe9b8';fade.classList.add('on');await wait(430);fade.textContent='נכנסים…';await con;path=[];onPath=null;startWorld();await wait(200);fade.textContent='';fade.classList.remove('on')}
+function needName(){designUI('b');$('.field').classList.add('bad');$('#nm').focus();speak('איך קוראים לך?')}
+async function startNet(){practice=false;net=null;if(QS.has('practice')||!CODE){practice=true;return}try{net=await connect(FB,CODE,LOCAL)}catch(e){console.warn('memad: offline',e&&e.message);practice=true}}
+const offs=[];
+function startWorld(){closeAll();mode='world';clearEnts();home?.dispose();home=null;world??=makeWorld(DIM);scene=world.scene;const r={...myRec(),x:0,z:-15,tx:(Math.random()-.5)*4,tz:-6.2+Math.random(),b:0,pad:0};me=new Ent(UID,r,{me:1});me.mini.yaw=0;ents.set(UID,me);arrived=time;for(const p of PADS){p.lb=label('pad','');p.txt=''}
+  C.snap=1;C.zoom=C.zoom||1;C.tl.set(0,1,-9);tickWorld(0);worldUI();SND.pop();
+  if(net){const put=()=>{net.disc('players/'+UID);net.set('players/'+UID,{...me.r,x:+me.pos.x.toFixed(2),z:+me.pos.z.toFixed(2)}).catch(()=>{})};net.conn(on=>{if(on&&mode==='world')put()});
+    offs.push(net.child('players',(k,v)=>{if(k!==UID&&v&&v.n&&!ents.has(k)&&mode==='world'&&ents.size<46){ents.set(k,new Ent(k,v));count();SND.tap()}},(k,v)=>{if(k!==UID&&v&&v.n){const e=ents.get(k);e?e.upd(v):ents.set(k,new Ent(k,v))}},k=>{if(k!==UID){const e=ents.get(k);if(e){e.drop();ents.delete(k);count();if(talk===k)closeAll()}}}));
+    offs.push(net.child('inv/'+UID,(k,v)=>invited(k,v),()=>{},()=>{if(invOpen){invOpen=null;$('.inv')?.remove()}}));net.disc('inv/'+UID);net.once('games').then(g=>{for(const k in g||{})if(!(g[k].c>Date.now()-36e5))net.remove('games/'+k)}).catch(()=>{})}
+  const nb=practice?D.bots.length:1;for(let i=0;i<nb;i++){const L=randLook(),a=i*2.3+1,p=Math.random()<.6?1+Math.floor(Math.random()*8):0;const e=new Ent('z'+i,{n:practice?D.bots[i]:'רובי 🤖',l:enc(L),x:Math.sin(a)*7,z:Math.cos(a)*6+2,pt:p,pc:i%PCOL.length,pn:''},{bot:1});e.nx=time+1+i;ents.set('z'+i,e)}
+  count();if(practice)toast(`<p class="sm">${CODE?'אין כרגע חיבור לחברים.':`נכנסתם בלי הקישור ${DIM==='h3'?'של הכיתה':'של הגן'}.`} בינתיים משחקים עם ממדונים של המחשב.</p>`,7000)}
+function leaveWorld(){if(mode!=='world')return;if(play)endPlay(true);offs.splice(0).forEach(f=>f&&f());if(net){net.conn(()=>{});net.undisc('players/'+UID);net.remove('players/'+UID);net.remove('inv/'+UID)}net=null;talk=null;PADS.forEach(p=>p.lb=null)}
+async function goHome(){if(mode!=='world'||fade.classList.contains('on'))return;fade.classList.add('on');await wait(400);startHome();await wait(120);fade.classList.remove('on')}
+const upd=o=>{Object.assign(me.r,o);net?.update('players/'+UID,o).catch(()=>{})};
+let lastPos=0,posT=null;function sendPos(force){const n=performance.now();clearTimeout(posT);if(!force&&n-lastPos<330){posT=setTimeout(()=>sendPos(1),340);return}lastPos=n;if(mode==='world')upd({x:+me.pos.x.toFixed(2),z:+me.pos.z.toFixed(2),tx:+me.tg.x.toFixed(2),tz:+me.tg.z.toFixed(2)})}
+function go(x,z){if(play&&play.st==='play')return;const v={x,z};world.fix(v);me.tg.set(v.x,0,v.z);me.faceTo=null;sendPos()}
+const people=()=>[...ents.values()].filter(e=>!hidden.has(e.id));
+function count(){const c=$('.cnt');if(c)c.textContent='👥 '+[...ents.values()].filter(e=>!e.bot||practice).length}
+function worldUI(){ui.innerHTML=topbar(`<span class="cnt"></span>`).replace('<h1>',`<button class="ic" data-a="home" aria-label="הביתה">🏠</button><h1>`)+`<div class="dock"><button class="ic" data-em="wave" aria-label="נפנוף">👋</button><button class="ic" data-em="jump" aria-label="קפיצה">🦘</button><button class="ic" data-a="sayall" aria-label="לדבר">💬</button><button class="ic" data-em="dance" aria-label="ריקוד">🕺</button><button class="ic" data-em="spin" aria-label="סיבוב">🌀</button></div>`;count()}
+
+const keys={};addEventListener('keydown',e=>{if(e.target.tagName!=='INPUT')keys[e.key]=1});addEventListener('keyup',e=>{delete keys[e.key]});addEventListener('blur',()=>{for(const k in keys)delete keys[k]});
+let hold=null;
+function tickWorld(dt){const kx=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),kz=(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0);if((kx||kz)&&!talk){const l=Math.hypot(kx,kz);go(me.pos.x+kx/l*1.6,me.pos.z+kz/l*1.6)}
+  else if(hold&&hold.move){const p=pick(hold.x,hold.y);if(p)go(p.x,p.z)}
+  const base=fit(W<Hh?8.2:13,10.5);
+  let near=false;const other=play?people().filter(e=>play.pl.includes(e.id)):talk&&ents.get(talk)?[me,ents.get(talk)]:null;
+  if(other&&other.length>1){let x=0,z=0;other.forEach(e=>{x+=e.pos.x/other.length;z+=e.pos.z/other.length});C.tl.set(x,1.3,z);C.td=fit(other.length>2?6.6:4.6,6);near=z<1&&Math.abs(x)<5;C.tp=.3;for(const e of other)e.faceTo=other.length>2?Math.atan2(x-e.pos.x,z-e.pos.z)*.5:Math.atan2(x-e.pos.x,z-e.pos.z+.9)}
+  else{C.tl.set(me.pos.x*.94,1+me.pos.y*.6,me.pos.z-.6);C.td=base*C.zoom;C.tp=.62}
+  world.mid(!near);for(const e of ents.values()){const cover=other&&other.length>1&&!other.includes(e)&&e.pos.z>C.tl.z+.6&&e.pos.z<C.tl.z+C.td&&Math.abs(e.pos.x-C.tl.x)<4;e.vis(!cover&&!hidden.has(e.id))}
+  if(me.pos.z<-14.5&&me.tg.z<-14.5&&Math.abs(me.pos.x)<1.4&&time-arrived>4)goHome();
+  bots(dt);if(time-padAt>.3){padAt=time;pads()}}
+
+// ---- דמויות מחשב ----
+function botSay(e,i,to){e.r.s={i,to,k:Math.random()};said(e,e.r.s)}
+function bots(){for(const e of ents.values()){if(!e.bot||e.busy)continue;if(time<e.nx)continue;e.nx=time+3.5+Math.random()*6;e.faceTo=null;
+  if(talk===e.id){continue}const q=Math.random();
+  const myPad=PADS.find(p=>p.id===me.r.pad);if(practice&&myPad&&!play){if(people().filter(x=>onPad(x,myPad)).length<myPad.id&&!onPad(e,myPad)){const a=Math.random()*6.3;e.tg.set(myPad.x+Math.sin(a)*1.3,0,myPad.z+Math.cos(a)*1.3);e.nx=time+9;continue}if(onPad(e,myPad)){e.nx=time+4;continue}}
+  if(q<.16)e.mini.emote(['wave','jump','dance','spin'][Math.random()*4|0]);else if(q<.27)botSay(e,[0,30,31,35,3][Math.random()*5|0]);else if(q<.4){const t=TRAMPS[Math.random()*2|0];e.tg.set(t.x,0,t.z)}else{const v={x:(Math.random()-.5)*26,z:(Math.random()-.4)*22};world.fix(v);e.tg.set(v.x,0,v.z)}}}
+
+// ---- עיגולי "יוצא 1" ----
+const onPad=(e,p)=>Math.hypot(e.pos.x-p.x,e.pos.z-p.z)<p.r*.95;
+function pads(){const mine=PADS.find(p=>onPad(me,p)),id=mine&&!play?mine.id:0;if(me.r.pad!==id)upd({pad:id});
+  for(const p of PADS){const on=people().filter(e=>!e.r.b&&!e.busy&&onPad(e,p)&&(e.bot||e.me?!play:e.r.pad===p.id)).sort((a,b)=>a.id<b.id?-1:1);const t=`מ־${p.id} יוצא 1`+(on.length?`  ${Math.min(on.length,p.id)}/${p.id}`:'');if(p.txt!==t&&p.lb){p.txt=t;p.lb.firstChild.textContent=t}
+    if(on.length>=p.id&&on[0]===me&&!play){p.w=(p.w||0)+1;if(p.w>4){p.w=0;begin('odd',on.slice(0,p.id),true)}}else p.w=0}}
+
+// ================= שיחה =================
+const logs={};
+function addLog(id,mine,i){(logs[id]??=[]).push([mine,i]);logs[id]=logs[id].slice(-12)}
+function said(e,s){if(hidden.has(e.id)||!PH[s.i])return;e.bubble(s.i);if(s.to===UID){addLog(e.id,0,s.i);SND.msg();speak(PH[s.i][1]);if(talk===e.id)talkUI(e.id);else if(!play)toast(`<img src="${face(e.r.l)}" alt=""><div><b>${esc(e.r.n)}</b><br>${PH[s.i][0]} ${PH[s.i][1]}</div><button class="btn mint" data-t="${e.id}">לענות</button>`,7000)}}
+function sayIt(i,to){const s={i,k:Math.random().toString(36).slice(2,7)};if(to)s.to=to;upd({s});me.bubble(i);SND.pop();speak(PH[i][1]);if(to){addLog(to,1,i);const e=ents.get(to);if(e&&e.bot){const a=PH[i][2];setTimeout(()=>{if(ents.get(to)===e)botSay(e,a[Math.random()*a.length|0]??30,UID)},1300+Math.random()*900)}}}
+let seg='play',cat=0;
+function openTalk(id){const e=ents.get(id);if(!e||play)return;talk=id;seg=(logs[id]||[]).some(x=>!x[0])?'say':'play';const dx=me.pos.x-e.pos.x,dz=me.pos.z-e.pos.z,d=Math.hypot(dx,dz)||1;if(d>2||d<1.2){const side=me.pos.x>=e.pos.x?1:-1;go(e.pos.x+side*1.75,e.pos.z+.25)}if(e.bot){e.tg.copy(e.pos);e.nx=time+30}SND.tap();talkUI(id)}
+const sayBtns=(a,c='')=>`<div class="say ${c}">${a.map(i=>`<button data-s="${i}"><i>${PH[i][0]}</i>${PH[i][1]}</button>`).join('')}</div>`;
+function talkUI(id){const e=ents.get(id);$('.sheet',ui)?.remove();$('.dock')?.style.setProperty('display','none');const L=id?(logs[id]||[]):[],li=L.at(-1);const s=document.createElement('div');s.className='sheet talk';
+  const cats=CATS[DIM];const body=id&&seg==='play'?`<div class="gl">${ORDER[DIM].map(g=>`<button data-g="${g}"><b>${GAMES[g].icon}</b>${GAMES[g].name}</button>`).join('')}</div>`:`${L.length?`<div class="log">${L.slice(-3).map(([m,i])=>`<p class="${m?'m':''}">${PH[i][0]} ${PH[i][1]}</p>`).join('')}</div>`:''}${li&&!li[0]?sayBtns(PH[li[1]][2],'rep'):''}<div class="tabs">${cats.map((c,i)=>`<button data-c="${i}" class="${i===cat?'on':''}">${c[0]}</button>`).join('')}</div>${sayBtns(cats[cat][1])}`;
+  s.innerHTML=(id?`<div class="hd"><img src="${face(e.r.l)}" alt=""><div><h2>${esc(e.r.n)}</h2>${e.r.pt?`<p class="sm">${PET_EMOJI[e.r.pt]} ${esc(e.r.pn||PETS[e.r.pt])}</p>`:''}</div>${e.bot?'':`<button class="x" data-a="hide" aria-label="להסתיר את הממדון הזה">🙈</button>`}<button class="x" data-a="close" aria-label="סגירה">✕</button></div><div class="seg"><button data-seg="play" class="${seg==='play'?'on':''}">🎮 לשחק</button><button data-seg="say" class="${seg==='say'?'on':''}">💬 לדבר</button></div>`:`<div class="hd"><div><h2>להגיד לכולם</h2></div><button class="x" data-a="close" aria-label="סגירה">✕</button></div>`)+`<div class="opts">${body}</div>`;ui.append(s)}
+function closeAll(){talk=null;tj++;$('.sheet',ui)?.remove();$('.dock')?.style.removeProperty('display');if(mode==='world'&&me)me.faceTo=null}
+let tt;function toast(h,ms=4000,cls=''){$('.toast:not(.inv)',ui)?.remove();const t=document.createElement('div');t.className='toast '+cls;t.innerHTML=h;ui.append(t);if(ms){clearTimeout(tt);tt=setTimeout(()=>t.remove(),ms)}return t}
+
+// ================= משחקים =================
+function localStore(){const d={},l=new Set();return{set(p,v){const k=p.split('/');let o=d;for(const x of k.slice(0,-1))o=o[x]??={};o[k.at(-1)]=v;setTimeout(()=>l.forEach(f=>f(d)))},on(f){l.add(f);setTimeout(()=>f(d));return()=>l.delete(f)}}}
+function netStore(g){const b=net;return{set:(p,v)=>b.set(`games/${g}/${p}`,v).catch(()=>{}),on:f=>b.val(`games/${g}`,f)}}
+function begin(game,es,auto){if(play)return;if(game!=='odd'&&es.length<2)return;const pl=es.map(e=>e.id),local=es.every(e=>e.me||e.bot),gid='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);closeAll();
+  const data={t:game,pl,nm:es.map(e=>e.r.n),fc:es.map(e=>e.r.l),st:local||auto?'play':'wait',c:Date.now()};
+  if(local){for(const e of es)if(e.bot)e.busy=1;const s=localStore();attach(gid,s,data,es);if(!auto){const o=es[1];me.tg.copy(me.pos);if(Math.hypot(o.pos.x-me.pos.x,o.pos.z-me.pos.z)>2.4)o.tg.set(me.pos.x+1.75,0,me.pos.z)}for(const k in data)s.set(k,data[k]);return}
+  const s=netStore(gid);net.set('games/'+gid,data).then(()=>{}).catch(()=>{});attach(gid,s,data,es);for(const e of es)if(!e.me&&!e.bot)net.set(`inv/${e.id}/${UID}`,{g:gid,t:game,n:ST.name,a:auto?1:0}).catch(()=>{});
+  if(!auto){const o=es[1];panel(`<div class="hd"><img src="${face(o.r.l)}" alt=""><div><h2>מחכים לתשובה של ${esc(o.r.n)}</h2><p class="sm">${GAMES[game].icon} ${GAMES[game].name}</p></div></div><button class="btn pale" data-a="cancel">ביטול</button>`);play.to=setTimeout(()=>{if(play&&play.st==='wait'){toast(`<p class="sm">${esc(o.r.n)} עוד לא כאן. אפשר להזמין מישהו אחר.</p>`);endPlay(true)}},25000)}}
+function invited(from,v){if(!v||!v.g||!GAMES[v.t]||hidden.has(from)){net.remove(`inv/${UID}/${from}`);return}const e=ents.get(from);net.remove(`inv/${UID}/${from}`);const s=netStore(v.g);
+  if(play){s.set('st','busy');return}if(v.a){closeAll();attach(v.g,s,null,[]);return}
+  SND.msg();speak(`${v.n} רוצה לשחק איתך ${GAMES[v.t].name}`);$('.inv')?.remove();const t=toast(`${e?`<img src="${face(e.r.l)}" alt="">`:''}<div><b>${esc(e?e.r.n:v.n)}</b><br>${GAMES[v.t].icon} ${GAMES[v.t].name}?</div><button class="btn mint" data-y>כן!</button><button class="btn pale" data-n>לא</button>`,0,'inv');
+  const done=()=>{clearTimeout(tm);off();t.remove()};const tm=setTimeout(done,24000);const off=s.on(d=>{if(d===null||d&&(d.left||d.st==='no'))done()});
+  $('[data-y]',t).onclick=()=>{done();closeAll();const o=ents.get(from);if(o){me.tg.set(o.pos.x+(me.pos.x>=o.pos.x?1.75:-1.75),0,o.pos.z);sendPos(1)}s.set('st','play');attach(v.g,s,null,[])};$('[data-n]',t).onclick=()=>{done();s.set('st','no')}}
+function attach(gid,store,data){play={gid,store,g:0,sts:{},pl:data?data.pl:[],st:data?data.st:'',t0:time};upd({b:1,pad:0});me.r.b=1;play.off=store.on(d=>onGame(d))}
+function onGame(d){const P=play;if(!P)return;if(!d||!d.pl){if(P.seen)endPlay();return}P.seen=1;P.d=d;const was=P.st;P.st=d.st;P.pl=Object.values(d.pl);P.me=P.pl.indexOf(UID);if(P.me<0)return endPlay();
+  if(d.st==='no'||d.st==='busy'){toast(`<p class="sm">${esc(d.nm[1-P.me])} ${d.st==='busy'?'באמצע משחק אחר':'לא כרגע'}. אפשר לנסות שוב אחר כך.</p>`);return endPlay()}
+  if(d.st!=='play')return;if(!P.on){P.on=1;clearTimeout(P.to);net&&P.pl.some(i=>i[0]==='u'&&i!==UID)&&net.disc(`games/${P.gid}/left/${P.me}`,1);seat(P);SND.pop();speak(GAMES[d.t].name+'. '+GAMES[d.t].how);P.names=Object.values(d.nm).map((n,i)=>i===P.me?'אני':n);P.fc=Object.values(d.fc).map(face);for(const i of P.pl)if(i!==UID){const n=ents.get(i)?.r.n;if(n&&!ST.friends.includes(i[0]==='z'?'':n)&&i[0]!=='z'){ST.friends.push(n);save()}}}
+  draw()}
+function seat(P){const n=P.pl.length;if(P.d.t!=='odd')return;const p=PADS.find(p=>p.id===n);if(!p)return;P.pl.forEach((id,i)=>{const e=ents.get(id);if(e&&(e.me||e.bot)){const a=(i-(n-1)/2)*(n>3?.78:.95);e.tg.set(p.x+Math.sin(a)*1.9,0,p.z-Math.cos(a)*1.5+.5)}});sendPos(1)}
+function ctx(P){const d=P.d,g=P.g;return{me:P.me,n:P.pl.length,g,seed:(d.c%1e9)+g*131,names:P.names.map(esc),faces:P.fc,left:d.left||{},mv:k=>{const o={},m=d.mv?.[g+'_'+k];for(const i in m||{})if(m[i]!=null)o[i]=m[i];return o},send:(k,v)=>P.store.set(`mv/${g}_${k}/${P.me}`,v),draw:()=>{if(play===P)draw()}}}
+function panel(h){$('.sheet',ui)?.remove();$('.dock')?.style.setProperty('display','none');const s=document.createElement('div');s.className='sheet play';s.innerHTML=h;ui.append(s);return s}
+function draw(){const P=play,d=P.d,G=GAMES[d.t];
+  while(d.again&&d.again[P.g]&&P.pl.every((_,i)=>d.again[P.g][i])){P.g++;P.ov=0}
+  const c=ctx(P),st=P.sts[P.g]??={},gone=P.pl.map((_,i)=>i).filter(i=>i!==P.me&&c.left[i]);const V=G.view(c,st),over=V.over!==undefined,two=P.pl.length===2;
+  const quit=gone.length&&(two||P.pl.length-gone.length<2);const sc=V.score;let msg=V.msg||'';
+  if(over){const w=V.over,win=Array.isArray(w)?w.includes(P.me):w===P.me;msg=w===-1?'תיקו! שניכם אלופים':Array.isArray(w)?(win?'נשארת בפנים! ניצחון! 🎉':`הניצחון של ${w.map(i=>c.names[i]).join(' ושל ')}!`):win?'ניצחת! 🎉':`הניצחון של ${c.names[w]}!`;if(!P.ov){P.ov=1;if(win||w===-1){SND.win();confetti();emote('dance')}else{SND.lose()}for(const i of P.pl){const e=ents.get(i);if(e&&e.bot)e.mini.emote((Array.isArray(w)?w.includes(P.pl.indexOf(i)):w===P.pl.indexOf(i))?'dance':'sad')}speak(msg.replace('🎉',''))}}
+  else if(quit)msg=`${c.names[gone[0]]} כבר לא כאן. המשחק נגמר`;
+  if(V.pop&&P.pk!==P.g+'.'+st.seen){P.pk=P.g+'.'+st.seen;SND.pt();emote('jump')}
+  const ag=d.again?.[P.g]?.[P.me];
+  const h=`<div class="hd"><div><h2>${G.icon} ${G.group?`מ־${P.pl.length} יוצא 1`:G.name}</h2></div><button class="x" data-a="quit" aria-label="יציאה מהמשחק">✕</button></div>${two?`<div class="sc">${[P.me,1-P.me].map(i=>`<div class="${V.turn===i?'t':''}"><img src="${P.fc[i]}" alt=""><span>${c.names[i]}</span>${sc?`<u>${sc[i]}</u>`:''}</div>`).join('')}</div>`:''}<p class="msg">${msg}</p>${V.html}${over||quit?`<div class="endr">${quit?'':ag?'<p class="msg">מחכים לתשובה…</p>':'<button class="btn mint" data-a="again">עוד פעם!</button>'}<button class="btn pale" data-a="quit">לפגוש עוד ממדונים</button></div>`:''}`;
+  let s=$('.sheet.play',ui);if(!s||!P.sh){s=panel('');P.sh=1}if(s._h!==h){const y=s.scrollTop;s._h=h;s.innerHTML=h;s.scrollTop=y}
+  $$('[data-v]',s).forEach(b=>b.onclick=()=>{SND.tap();$$('[data-v]',s).forEach(x=>{x.onclick=null});c.send(V.key,+b.dataset.v)});const f=$('[data-fast]',s);if(f)f.onpointerdown=e=>{e.preventDefault();f.onpointerdown=null;V.fast()};
+  // מהלכים של דמויות מחשב
+  if(!over)P.pl.forEach((id,i)=>{const e=ents.get(id);if(!e||!e.bot||P['b'+i])return;const m=G.bot(c,i);if(m){P['b'+i]=1;setTimeout(()=>{P['b'+i]=0;if(play!==P)return;P.store.set(`mv/${P.g}_${m[0]}/${i}`,m[1]);},(m[2]||700)+Math.random()*700)}});
+  else P.pl.forEach((id,i)=>{const e=ents.get(id);if(e?.bot&&ag&&!d.again[P.g][i])P.store.set(`again/${P.g}/${i}`,1)})}
+function endPlay(tell){const P=play;if(!P)return;play=null;clearTimeout(P.to);P.off&&P.off();for(const s of Object.values(P.sts)){clearTimeout(s.tm);clearTimeout(s.a);clearTimeout(s.z)}
+  for(const i of P.pl){const e=ents.get(i);if(e){e.faceTo=null;if(e.bot){e.busy=0;e.nx=time+1+Math.random()*3}}}
+  if(net&&P.pl.some(i=>i[0]==='u'&&i!==UID)){const g=P.gid,l=P.d?.left||{};net.undisc(`games/${g}/left/${P.me}`);if(P.pl.every((id,i)=>i===P.me||l[i])||P.st==='no'||P.st==='busy')net.remove('games/'+g);else if(P.me>=0&&P.me!=null)net.set(`games/${g}/left/${P.me}`,1).catch(()=>{});else net.remove('games/'+g)}
+  if(mode==='world'){upd({b:0,pad:0});closeAll();const p=PADS.find(p=>onPad(me,p));if(p)go(p.x*.55,p.z+1.5)}}
+function emote(i){me.mini.emote(i);upd({e:{i,k:Math.random().toString(36).slice(2,6)}})}
+function confetti(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;for(let i=0;i<46;i++){const c=document.createElement('i');c.className='conf';c.style.cssText=`left:${W/2}px;top:${Hh*.38}px;background:${PAL[i%11]}`;document.body.append(c);const a=Math.random()*6.3,v=120+Math.random()*260;c.animate([{transform:'none',opacity:1},{transform:`translate(${Math.cos(a)*v}px,${Math.sin(a)*v-120}px) rotate(${v}deg)`,opacity:1,offset:.45,easing:'ease-in'},{transform:`translate(${Math.cos(a)*v*1.25}px,${Hh*.7}px) rotate(${v*4}deg)`,opacity:0}],{duration:1500+Math.random()*700,easing:'ease-out'}).onfinish=()=>c.remove()}}
+
+// ================= מגע =================
+const ray=new T.Raycaster(),pl=new T.Plane(new T.Vector3(0,1,0),0),v2=new T.Vector2();
+function pick(x,y){v2.set(x/W*2-1,1-y/Hh*2);ray.setFromCamera(v2,cam);const p=new T.Vector3();return ray.ray.intersectPlane(pl,p)}
+function hit(x,y){let b=null,bd=1e9;for(const e of people()){for(const [dy,rr] of [[.35,.5],[1,.6],[1.5,.45]]){worldPos.set(e.pos.x,e.pos.y+dy+e.mini.in.position.y,e.pos.z);const z=cam.position.distanceTo(worldPos);worldPos.project(cam);const px=(worldPos.x+1)/2*W,py=(1-worldPos.y)/2*Hh,r=Math.max(rr*Hh/(2*Math.tan(cam.fov*Math.PI/360)*z),24),d=Math.hypot(px-x,py-y);if(d<r&&z-.5<bd){bd=z;b=e}}}return b}
+const cv=$('#c'),pts=new Map();let pinch=0;
+cv.addEventListener('pointerdown',e=>{document.activeElement?.blur?.();cv.setPointerCapture?.(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===2){const [a,b]=[...pts.values()];pinch=Math.hypot(a[0]-b[0],a[1]-b[1]);hold=null;return}
+  if(mode==='home'){if(path.length)return;if(hit(e.clientX,e.clientY)){me.mini.emote(['jump','wave','dance','spin'][Math.random()*4|0]);SND.pop()}else if(!$('.sheet',ui)){const p=pick(e.clientX,e.clientY);if(p&&p.x>-1.1&&p.x<2.7&&p.z>-1.9&&p.z<2.3)me.tg.set(p.x,0,p.z)}return}
+  if(mode!=='world')return;if(play)return;const h=hit(e.clientX,e.clientY);if(h&&h!==me)return openTalk(h.id);if(talk||$('.talk'))closeAll();if(h===me){emote('jump');SND.pop();return}hold={x:e.clientX,y:e.clientY,t:time};const p=pick(e.clientX,e.clientY);if(p)go(p.x,p.z);setTimeout(()=>{if(hold)hold.move=1},220)});
+cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===2){const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)C.zoom=Math.min(1.7,Math.max(.6,(C.zoom||1)*pinch/d));pinch=d}else if(hold){hold.x=e.clientX;hold.y=e.clientY}});
+for(const n of ['pointerup','pointercancel'])cv.addEventListener(n,e=>{pts.delete(e.pointerId);hold=null;pinch=0});
+cv.addEventListener('wheel',e=>{C.zoom=Math.min(1.7,Math.max(.6,(C.zoom||1)*(1+Math.sign(e.deltaY)*.08)))},{passive:true});
+document.addEventListener('gesturestart',e=>e.preventDefault());
+
+ui.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.tab){tab=d.tab;SND.tap();$('.design').dataset.tab=tab;$$('.design .tabs button').forEach(x=>x.classList.toggle('on',x===b));b.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});return opts()}
+  if(d.f!==undefined){const i=+d.i;SND.tap();if(d.f==='petc'){ST.pet.c=i;petHome();save()}else if(d.f==='rw'||d.f==='rf'){ST.room[d.f[1]]=i;rebuildHome();save()}else{ST.look[d.f]=i;if(d.f==='t'&&i&&[5,6].includes(i)&&ST.look.h!==8)ST.look.h=0;if(d.f==='h'&&i&&i!==8&&[5,6].includes(ST.look.t))ST.look.t=0;refresh();if(!/c$/.test(d.f))me.mini.emote('jump')}
+    const multi=!/c$/.test(d.f)||d.f==='c';if(multi||PARTS[tab])opts(1);return}
+  if(d.pet!==undefined){ST.pet.t=+d.pet;ST.pet.w=1;save();petHome();SND.pop();return opts(1)}
+  if(d.ri!==undefined){ST.room.i^=1<<+d.ri;save();rebuildHome();SND.pop();return opts(1)}
+  if(d.em){SND.pop();return emote(d.em)}if(d.t){$('.toast',ui)?.remove();return openTalk(d.t)}
+  if(d.s!==undefined){const to=talk;sayIt(+d.s,to);return to?talkUI(to):closeAll()}
+  if(d.c!==undefined){cat=+d.c;SND.tap();return talkUI(talk)}if(d.seg){seg=d.seg;SND.tap();return talkUI(talk)}
+  if(d.g){const o=ents.get(talk);if(o){if(o.r.b||o.busy){toast(`<p class="sm">${esc(o.r.n)} באמצע משחק. עוד רגע אפשר לנסות שוב.</p>`);return}begin(d.g,[me,o])}return}
+  switch(d.a){case'snd':ST.snd=ST.snd?0:1;save();b.textContent=ST.snd?'🔊':'🔇';if(!ST.snd)window.speechSynthesis?.cancel();break;
+    case'enter':enter();break;case'design':SND.tap();designUI('b');break;case'pet':SND.tap();designUI('pet');break;case'room':SND.tap();designUI('room');break;
+    case'dice':{const n=randLook();ST.look=n;refresh();me.mini.emote('spin');SND.pop();opts(1);break}
+    case'petgo':ST.pet.w=ST.pet.w?0:1;save();SND.tap();opts(1);break;
+    case'done':ST.name=cleanName($('#nm').value);if(!ST.name){$('.field').classList.remove('bad');void b.offsetWidth;$('.field').classList.add('bad');$('#nm').focus();speak('איך קוראים לך?');break}save();SND.win();tj++;me.mini.emote('dance');me.lb.firstChild.textContent=ST.name;homeUI();break;
+    case'home':goHome();break;case'close':closeAll();break;case'sayall':SND.tap();talk=null;seg='say';talkUI(null);break;
+    case'hide':{const o=ents.get(talk);if(o){hidden.add(o.id);toast('<p class="sm">הממדון הזה מוסתר אצלך עד היציאה מהממד.</p>')}closeAll();break}
+    case'cancel':case'quit':endPlay(true);break;case'again':if(play){SND.tap();play.store.set(`again/${play.g}/${play.me}`,1)}break}});
+
+document.addEventListener('visibilitychange',()=>{last=performance.now();if(!document.hidden&&mode==='world')for(const e of ents.values())if(!e.bot)e.pos.set(e.tg.x,e.pos.y,e.tg.z)});
+window.__M={get s(){return{mode,practice,ents,me,play,talk,C,slow,info:R.info.render,hidden}},begin,openTalk,go,startWorld,startNet,ST,goHome,cam};
+requestAnimationFrame(loop);startHome(!ST.name);
+if(!ST.name)speak('בואו נעצב ממדון!');

@@ -1,0 +1,55 @@
+// המשחקים הקטנים. כל משחק הוא פונקציה טהורה של המהלכים, כך ששני המסכים תמיד רואים אותו דבר
+import {rng} from './geo.js';
+const RPS=['✊','✋','✌️'],RN=['אבן','נייר','מספריים'];
+// סיבובים שבהם כולם בוחרים יחד: מחזיר את הסיבוב הנוכחי והאם מציגים עכשיו תוצאה
+function rounds(c,st,need,hold=1900){let d=0;while(need(d).every(s=>c.mv(d)[s]!=null)){d++;if(d>90)break}st.seen??=0;const rev=d>st.seen;if(rev&&!st.tm)st.tm=setTimeout(()=>{st.tm=null;st.seen++;c.draw()},hold);return{r:st.seen,rev}}
+const both=()=>[0,1];
+// כף יד מצוירת: n אצבעות זקופות. back = גב היד
+export const fing=(n,back)=>{const X=[22,37,52,67],H=[38,44,40,30],c=back?'#9a6bff':'#ffc78f',l=back?'#c9adff':'#ffe3c4',d=back?'#6d3fd6':'#e59a58';const up=i=>i<Math.min(n,4);
+ return`<svg viewBox="2 0 106 100" class="fg" aria-hidden="true"><g stroke="${d}" stroke-width="3" stroke-linejoin="round">${n>4?`<rect x="76" y="46" width="14" height="32" rx="7" fill="${c}" transform="rotate(38 83 74)"/>`:''}${X.map((x,i)=>up(i)?`<rect x="${x-7}" y="${52-H[i]}" width="14" height="${H[i]+12}" rx="7" fill="${c}"/>`:`<rect x="${x-7}" y="44" width="14" height="16" rx="7" fill="${c}"/>`).join('')}<rect x="14" y="50" width="62" height="44" rx="18" fill="${c}"/></g>${back?X.map((x,i)=>`<rect x="${x-4}" y="${56-H[i]}" width="8" height="9" rx="4" fill="${l}"/>`).join(''):`<path d="M26 66q18 10 38-2M30 80q14 5 24-2" fill="none" stroke="${d}" stroke-width="3" stroke-linecap="round"/>`}</svg>`};
+const score=(c,n,win,to=3)=>{const s=[0,0];let end=null;for(let r=0;r<n&&end===null;r++){const w=win(c.mv(r),r);if(w>=0){s[w]++;if(s[w]>=to)end=w}}return{s,end}};
+const two=(c,a,b)=>`<div class="vs"><div class="hand me">${a}</div><div class="hand ot">${b}</div></div>`;
+const botRound=(c,s)=>{let r=0;while(c.mv(r)[s]!=null)r++;if(r>0){for(let i=0;i<c.n;i++)if(c.mv(r-1)[i]==null&&!c.left[i])return null}return r};
+const L3=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const MEM=['🍊','🚀','🐶','🌈','🍕','⚽','🦄','🎸','🍉','⭐'];
+const deck=seed=>{const R=rng(seed),sh=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};const em=sh(MEM.slice()).slice(0,6);return sh([...em,...em])};
+const seq=c=>{const a=[];for(let n=0;n<200;n++){const m=c.mv(n),k=Object.keys(m);if(!k.length)break;a.push([+k[0],m[k[0]]])}return a};
+function c4win(b){for(let r=0;r<6;r++)for(let x=0;x<7;x++){const p=b[r*7+x];if(p==null)continue;for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){const q=[];for(let i=0;i<4;i++){const X=x+dx*i,Y=r+dy*i;if(X<0||X>6||Y<0||Y>5||b[Y*7+X]!==p)break;q.push(Y*7+X)}if(q.length===4)return{p,q}}}return null}
+export const GAMES={
+rps:{name:'אבן נייר ומספריים',icon:'✌️',how:'בוחרים יחד. ראשון ל־3 מנצח.',view(c,st){const {r,rev}=rounds(c,st,both),o=1-c.me,w=m=>m[0]===m[1]?-1:(m[0]-m[1]+3)%3===1?0:1,{s,end}=score(c,r+(rev?1:0),w);
+  if(rev){const m=c.mv(r),x=w(m);return{score:s,html:two(c,RPS[m[c.me]],RPS[m[o]]),msg:x<0?'תיקו, עוד פעם!':x===c.me?`${RN[m[c.me]]} מנצח! נקודה לך`:`נקודה ל${c.names[o]}`,pop:x===c.me}}
+  if(end!==null)return{score:s,over:end,html:''};const mine=c.mv(r)[c.me];
+  return{score:s,key:r,msg:mine==null?'מה בוחרים?':`מחכים ל${c.names[o]}…`,html:mine==null?`<div class="row3">${RPS.map((e,i)=>`<button class="tok" data-v="${i}"><b>${e}</b><span>${RN[i]}</span></button>`).join('')}</div>`:two(c,RPS[mine],'<i class="dots"></i>')}},
+  bot:(c,s)=>{const r=botRound(c,s);return r==null?null:[r,Math.random()*3|0]}},
+ttt:{name:'איקס עיגול',icon:'❌',how:'שלושה ברצף מנצחים.',view(c){const b=Array(9).fill(null),q=seq(c);q.forEach(([s,v])=>b[v]??=s);const t=(c.g+q.length)%2,l=L3.find(a=>b[a[0]]!=null&&a.every(i=>b[i]===b[a[0]])),full=b.every(x=>x!=null);
+  return{key:q.length,turn:l||full?null:t,over:l?b[l[0]]:full?-1:undefined,msg:t===c.me?'התור שלך':`התור של ${c.names[t]}`,html:`<div class="ttt">${b.map((x,i)=>`<button ${x==null&&t===c.me&&!l?`data-v="${i}"`:'disabled'} class="${l&&l.includes(i)?'win':''}">${x==null?'':x===0?'<i class="x"></i>':'<i class="o"></i>'}</button>`).join('')}</div>`}},
+  bot(c,s){const q=seq(c),b=Array(9).fill(null);q.forEach(([p,v])=>b[v]=p);if((c.g+q.length)%2!==s)return null;const f=b.map((x,i)=>x==null?i:-1).filter(i=>i>=0);if(!f.length||L3.some(a=>b[a[0]]!=null&&a.every(i=>b[i]===b[a[0]])))return null;for(const p of [s,1-s])if(Math.random()<.75)for(const i of f){b[i]=p;const w=L3.some(a=>a.every(j=>b[j]===p));b[i]=null;if(w)return[q.length,i]}return[q.length,f[Math.random()*f.length|0]]}},
+mem:{name:'זיכרון',icon:'🃏',how:'מצאתם זוג? עוד תור!',view(c,st){const cs=deck(c.seed);const q=seq(c),own=Array(12).fill(null);let t=c.g%2,op=[],s=[0,0],last=null;
+  for(const [,v] of q){op.push(v);last=null;if(op.length===2){if(cs[op[0]]===cs[op[1]]&&op[0]!==op[1]){own[op[0]]=own[op[1]]=t;s[t]++}else{last=op;t=1-t}op=[]}}
+  if(last&&st.hid!==q.length){if(st.w!==q.length){st.w=q.length;setTimeout(()=>{st.hid=q.length;c.draw()},1300)}op=last}else last=null;const end=s[0]+s[1]===6;
+  return{score:s,key:q.length,turn:end?null:t,over:end?(s[0]===s[1]?-1:s[0]>s[1]?0:1):undefined,msg:t===c.me?'התור שלך, הופכים שני קלפים':`התור של ${c.names[t]}`,html:`<div class="mem">${cs.map((e,i)=>{const o=own[i]!=null||op.includes(i);return`<button class="${o?'up':''} ${own[i]!=null?'got'+(own[i]===c.me?' mine':''):''}" ${!o&&!last&&t===c.me?`data-v="${i}"`:'disabled'}><span>${o?e:''}</span></button>`}).join('')}</div>`}},
+  bot(c,s,B){const cs=deck(c.seed);const q=seq(c),own=new Set();let t=c.g%2,op=[];for(const [,v] of q){op.push(v);if(op.length===2){if(cs[op[0]]===cs[op[1]]){own.add(op[0]);own.add(op[1])}else t=1-t;op=[]}}if(t!==s||own.size===12)return null;const f=cs.map((_,i)=>i).filter(i=>!own.has(i)&&!op.includes(i));if(op.length&&Math.random()<.35){const m=f.find(i=>cs[i]===cs[op[0]]);if(m!=null)return[q.length,m]}return[q.length,f[Math.random()*f.length|0]]}},
+fast:{name:'מי יותר זריז',icon:'⚡',how:'לוחצים ברגע שהכוכב מופיע.',view(c,st){const {r,rev}=rounds(c,st,both,2100),o=1-c.me,w=m=>m[0]===m[1]?-1:m[0]<m[1]?0:1,{s,end}=score(c,r+(rev?1:0),w),f=x=>x>=5000?'🙈':(x/1000).toFixed(2);
+  if(rev){const m=c.mv(r),x=w(m);return{score:s,html:two(c,`<em>${f(m[c.me])}</em>`,`<em>${f(m[o])}</em>`),msg:x<0?'תיקו!':x===c.me?'הכי זריז! נקודה לך':`נקודה ל${c.names[o]}`,pop:x===c.me}}
+  if(end!==null)return{score:s,over:end,html:''};const mine=c.mv(r)[c.me];
+  if(mine!=null)return{score:s,msg:mine>=5000?'מוקדם מדי! ננסה בסיבוב הבא':`מחכים ל${c.names[o]}…`,html:two(c,`<em>${f(mine)}</em>`,'<i class="dots"></i>')};
+  if(st.r!==r){st.r=r;st.on=0;clearTimeout(st.a);clearTimeout(st.z);const d=1600+rng(c.seed+r*77)()*3200;st.a=setTimeout(()=>{st.on=performance.now();c.draw();st.z=setTimeout(()=>{if(c.mv(r)[c.me]==null)c.send(r,4999)},4000)},d)}
+  return{score:s,msg:st.on?'עכשיו!':'מחכים לכוכב…',html:`<button class="fast ${st.on?'on':''}" data-fast>${st.on?'⭐':'✋'}</button>`,fast:()=>c.send(r,st.on?Math.min(Math.round(performance.now()-st.on),4998):5000)}},
+  bot:(c,s)=>{const r=botRound(c,s);return r==null?null:[r,380+Math.random()*520|0,3200]}},
+four:{name:'ארבע בשורה',icon:'🔵',how:'ארבעה ברצף מנצחים.',view(c){const b=Array(42).fill(null),q=seq(c);let l=null;for(const [s,x] of q){for(let r=5;r>=0;r--)if(b[r*7+x]==null){b[r*7+x]=s;l=r*7+x;break}}const t=(c.g+q.length)%2,w=c4win(b),full=q.length>=42;
+  return{key:q.length,turn:w||full?null:t,over:w?w.p:full?-1:undefined,msg:t===c.me?'התור שלך, בוחרים טור':`התור של ${c.names[t]}`,html:`<div class="c4">${b.map((x,i)=>`<button ${!w&&t===c.me&&b[i%7]==null?`data-v="${i%7}"`:'disabled'} class="${x==null?'':x===0?'a':'b'} ${i===l?'new':''} ${w&&w.q.includes(i)?'win':''}"></button>`).join('')}</div>`}},
+  bot(c,s){const q=seq(c);if((c.g+q.length)%2!==s||q.length>=42)return null;const b=Array(42).fill(null),put=(x,p)=>{for(let r=5;r>=0;r--)if(b[r*7+x]==null){b[r*7+x]=p;return r*7+x}return-1};q.forEach(([p,x])=>put(x,p));if(c4win(b))return null;const f=[0,1,2,3,4,5,6].filter(x=>b[x]==null);for(const p of [s,1-s])for(const x of f){const i=put(x,p),w=c4win(b);b[i]=null;if(w&&Math.random()<.85)return[q.length,x]}f.sort((a,b)=>Math.abs(a-3)-Math.abs(b-3)+(Math.random()-.5)*4);return[q.length,f[0]]}},
+pair:{name:'זוג או פרט',icon:'🖐️',how:'מראים אצבעות וסופרים יחד.',view(c,st){const {r,rev}=rounds(c,st,both,2600),o=1-c.me,even=c.g%2,w=m=>(m[0]+m[1])%2===0?even:1-even,{s,end}=score(c,r+(rev?1:0),w),F=[0,1,2,3,4,5].map(n=>fing(n)),role=c.me===even?'זוג':'פרט',f=n=>`${F[n]}<u>${n}</u>`;
+  if(rev){const m=c.mv(r),x=w(m),t=m[0]+m[1];return{score:s,html:two(c,f(m[c.me]),f(m[o])),msg:`${m[c.me]} ועוד ${m[o]} הם ${t}, ${t%2?'פרט':'זוג'}! ${x===c.me?'נקודה לך':`נקודה ל${c.names[o]}`}`,pop:x===c.me}}
+  if(end!==null)return{score:s,over:end,html:''};const mine=c.mv(r)[c.me];
+  return{score:s,key:r,msg:mine==null?`יש לך ${role}. כמה אצבעות?`:`מחכים ל${c.names[o]}…`,html:mine==null?`<div class="row5">${[1,2,3,4,5].map(i=>`<button class="tok" data-v="${i}"><b>${F[i]}</b><span>${i}</span></button>`).join('')}</div>`:two(c,f(mine),'<i class="dots"></i>')}},
+  bot:(c,s)=>{const r=botRound(c,s);return r==null?null:[r,1+Math.random()*5|0]}},
+odd:{name:'יוצא 1',icon:'✋',group:1,how:'כף או גב? מי שלבד – יוצא.',calc(c,n){let al=[...Array(c.n).keys()],log=[];for(let r=0;r<n;r++){const m=c.mv(r),pl=al.filter(s=>m[s]!=null||!c.left[s]);const a=pl.filter(s=>m[s]===0),b=pl.filter(s=>m[s]===1);let out=null;al=pl;if(al.length>2){if(a.length===1)out=a[0];else if(b.length===1)out=b[0]}if(out!=null)al=al.filter(s=>s!==out);log.push({out,pl,m});if(al.length<=2)break}return{al,log}},
+  view(c,st){const need=r=>{const {al}=this.calc(c,r);return al.length<=2?[-1]:al.filter(s=>c.mv(r)[s]!=null||!c.left[s])};const {r,rev}=rounds(c,st,need,2500),S=[fing(5),fing(5,1)],SN=['כף','גב'];
+  const now=this.calc(c,r),row=(pl,m,out)=>`<div class="crew">${pl.map(s=>`<div class="${s===out?'out':''} ${s===c.me?'self':''}"><img src="${c.faces[s]}" alt=""><b>${m&&m[s]!=null?S[m[s]]:m?'':'<i class="dots"></i>'}</b><span>${c.names[s]}</span></div>`).join('')}</div>`;
+  if(rev){const L=this.calc(c,r+1).log.at(-1);return{html:row(L.pl,L.m,L.out),msg:L.out==null?'אף אחד לא לבד, עוד פעם!':L.out===c.me?`מ־${L.pl.length} יצא 1, וזה הפעם התור שלך לצאת`:`מ־${L.pl.length} יוצא 1: ${c.names[L.out]} בחוץ!`}}
+  if(now.al.length<=2)return{over:now.al,html:row(now.al,{})};const mine=c.mv(r)[c.me],inn=now.al.includes(c.me);
+  return{key:r,msg:!inn?`עכשיו מ־${now.al.length} יוצא 1. מי ייצא?`:mine==null?`מ־${now.al.length} יוצא 1! כף או גב?`:'מחכים לכולם…',html:inn&&mine==null?`<div class="row2">${S.map((e,i)=>`<button class="tok" data-v="${i}"><b>${e}</b><span>${SN[i]}</span></button>`).join('')}</div>`:row(now.al,null)}},
+  bot(c,s){let r=0;while(c.mv(r)[s]!=null)r++;const {al}=this.calc(c,r);if(al.length<=2||!al.includes(s))return null;if(r>0){const p=this.calc(c,r-1).al;if(p.some(i=>c.mv(r-1)[i]==null&&!c.left[i]))return null}return[r,Math.random()*2|0,r?3200:900]}}
+};
+export const ORDER={h3:['rps','pair','ttt','four','fast','mem'],hadar:['rps','fast','mem','ttt','pair']};
