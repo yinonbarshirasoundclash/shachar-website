@@ -67,3 +67,4 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 .gate h2{text-align:center}.pin{display:flex;justify-content:center;gap:8px}.pin i{width:44px;height:54px;border-radius:15px;background:#fff;border:3px solid var(--line);display:grid;place-items:center;font-style:normal;font-weight:600;font-size:28px}.pin i.f{border-color:var(--main);background:var(--soft)}.pin.bad{animation:shk .3s 2}.pin.bad i{border-color:var(--hot)}
 .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;width:min(100%,330px);margin:auto}.pad button{background:#fff;border:3px solid var(--line);border-radius:20px;font-size:27px;font-weight:600;padding:7px 0 9px;box-shadow:0 5px 0 var(--line)}.pad button:active{transform:translateY(4px);box-shadow:0 1px 0 var(--line)}
 @media(max-height:480px){.pin i{height:40px;width:38px}.pad button{font-size:21px;padding:3px 0 5px}}
+.lb>b:empty{display:none}
