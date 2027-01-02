@@ -1,9 +1,10 @@
 // הממדון: דמות מקורית בעיצוב אישי + בעלי החיים
 import * as T from 'three';
-import {Kit,G,MAT,rbox} from './geo.js';
-export const PAL=['#ff6b6b','#ff9a3d','#ffcf4a','#a5d94f','#3fb872','#2fc4b2','#4aa8ff','#4b6bff','#8a63f2','#c77dff','#ff7ac2','#b07a4f','#f4efe6','#8d97a8','#33384d'];
+import {Kit,G,MAT,rbox,mix} from './geo.js';
+export const PAL=['#ff6b6b','#ff9a3d','#ffcf4a','#a5d94f','#3fb872','#2fc4b2','#4aa8ff','#4b6bff','#8a63f2','#c77dff','#ff7ac2','#b07a4f','#f4efe6','#8d97a8','#33384d',
+  // מיוחדים: זהב, כסף, ורוד, טורקיז וסגול מנצנצים, קשת, קשת מנצנצת, קשת פסטל
+  '#ffc42e!1','#d5deee!1','#ff6fbf!1','#2fd3c0!1','#9a6bff!1','#ffffff!2','#ffffff!3','#ffffff!4'];
 const WHITE='#ffffff',INK='#232338';
-const mix=(a,b,t)=>'#'+new T.Color(a).lerp(new T.Color(b),t).getHexString();
 // רשימת האפשרויות. key = שדה במראה, n = כמה אפשרויות, c = שדה הצבע
 export const PARTS={
   b:{n:6},p:{n:7,c:'pc'},e:{n:6},m:{n:6},t:{n:9,c:'tc'},w:{n:8,c:'wc'},h:{n:9,c:'hc'},g:{n:5,c:'gc'},n:{n:5,c:'nc'},k:{n:6,c:'kc'},d:{n:8,c:'dc'},r:{n:13,c:'rc'}

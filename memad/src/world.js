@@ -1,7 +1,6 @@
 // הסצנות: החדר של כל ילד, ושני הממדים
 import * as T from 'three';
-import {Kit,G,MAT,GLOW,rbox,rng} from './geo.js';
-const mix=(a,b,t)=>'#'+new T.Color(a).lerp(new T.Color(b),t).getHexString();
+import {Kit,G,MAT,GLOW,rbox,rng,mix} from './geo.js';
 export const R=23; // רדיוס האי
 export const PADS=[{id:3,n:3,g:'odd',x:-9.5,z:3.5,r:2.5},{id:4,n:4,g:'odd',x:9.5,z:3.5,r:2.9}];
 // שש נקודות משחק לזוג
@@ -14,8 +13,10 @@ export const TRAMPS=[{x:-8,z:-6.5,r:1.5},{x:8,z:-6.5,r:1.5}];
 export const PORTAL={x:0,z:-15.2};
 // גובה הקרקע: במה עם מדרגות שיורדות מהשער
 export function ground(x,z){if(Math.abs(x)<2&&z<-10.4&&z>-17){return z<-13?1.5:Math.ceil((-10.4-z)/.52)*.3}return 0}
+// ארבעת הבתים. מי שנכנס לממד יוצא מהבית שלו (אצל כל השאר)
+export const HOUSES=[[-15.5,-10.5],[15.5,-10.5],[-18,3],[18,3]].map(([x,z])=>{const d=Math.hypot(x,z-2);return{x:x-x/d*3.3,z:z-(z-2)/d*3.3}});
 const OBST={h3:[[0,1,1.75]],hadar:[[0,1,1.65]]};
-function skyTex(stops){const c=document.createElement('canvas');c.width=4;c.height=256;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);stops.forEach(([p,k])=>g.addColorStop(p,k));x.fillStyle=g;x.fillRect(0,0,4,256);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t}
+export function skyTex(stops){const c=document.createElement('canvas');c.width=4;c.height=256;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);stops.forEach(([p,k])=>g.addColorStop(p,k));x.fillStyle=g;x.fillRect(0,0,4,256);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t}
 function swirl(cols){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');const g=x.createRadialGradient(128,128,4,128,128,128);g.addColorStop(0,'#fff');g.addColorStop(.3,cols[0]);g.addColorStop(1,cols[1]);x.fillStyle=g;x.fillRect(0,0,256,256);x.translate(128,128);x.lineCap='round';for(let a=0;a<5;a++){x.rotate(Math.PI*2/5);x.beginPath();for(let r=6;r<128;r+=3){const t=r*.03;x.lineTo(Math.cos(t)*r,Math.sin(t)*r)}x.strokeStyle='rgba(255,255,255,.55)';x.lineWidth=9;x.stroke()}const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t}
 export function makePortal(th){const g=new T.Group(),K=new Kit();
   K.add(G.t,th.ring,[0,1.75,0],[0,0,0],[1.5,1.7,1.3]);for(let i=0;i<10;i++){const a=i/10*6.283;K.add(th.id==='hadar'?G.s:G.oct,th.gems[i%th.gems.length],[Math.sin(a)*1.5,1.75+Math.cos(a)*1.7,.1],[0,0,a],th.id==='hadar'?.21:[.16,.26,.16])}
@@ -24,7 +25,7 @@ export const TH={
   h3:{id:'h3',ring:'#6b56ff',gems:['#5ef2d6','#ff7ac2','#ffd34d'],swirl:['#7df5e3','#5a2bd6'],sky:[[0,'#120a3a'],[.45,'#3b1f86'],[.75,'#b04fb0'],[1,'#ff9e8a']],fog:'#7a3fa3',hemi:['#cfc4ff','#54308a',1.75],sun:['#ffe3c4',2.3],wall:'#8f7bff',stairs:'#7d69e8'},
   hadar:{id:'hadar',ring:'#ff9a2e',gems:['#ffd23e','#ff7b2e','#8fd14f'],swirl:['#fff0a0','#ff8a1e'],sky:[[0,'#4fb7f5'],[.55,'#a9e2fb'],[1,'#fff3cf']],fog:'#cdeefb',hemi:['#ffffff','#9bc76a',1.9],sun:['#fff0cf',2.5],wall:'#ffc46b',stairs:'#f0b873'}
 };
-function lights(sc,th,span){const h=new T.HemisphereLight(th.hemi[0],th.hemi[1],th.hemi[2]);const s=new T.DirectionalLight(th.sun[0],th.sun[1]);s.position.set(7,14,8);s.castShadow=true;s.shadow.mapSize.set(1024,1024);const c=s.shadow.camera;c.left=c.bottom=-span;c.right=c.top=span;c.near=1;c.far=44;s.shadow.bias=-.0012;s.shadow.normalBias=.03;sc.add(h,s,s.target);sc.userData.sun=s}
+export function lights(sc,th,span){const h=new T.HemisphereLight(th.hemi[0],th.hemi[1],th.hemi[2]);const s=new T.DirectionalLight(th.sun[0],th.sun[1]);s.position.set(7,14,8);s.castShadow=true;s.shadow.mapSize.set(1024,1024);const c=s.shadow.camera;c.left=c.bottom=-span;c.right=c.top=span;c.near=1;c.far=44;s.shadow.bias=-.0012;s.shadow.normalBias=.03;sc.add(h,s,s.target);sc.userData.sun=s}
 function island(K,top,edge,rock,r){
   const g=new T.CircleGeometry(r,72,0,Math.PI*2);K.add(g,top,[0,0,0],[-Math.PI/2,0,0]);
   const n=72,P=[],I=[],lv=[[r,0],[r+.35,-.35],[r,-1],[r*.86,-3],[r*.55,-7],[r*.2,-11],[0,-12.5]],q=rng(5),J=[];for(let i=0;i<n;i++)J.push(.9+q()*.2);
@@ -116,35 +117,6 @@ export function makeWorld(id){const th=TH[id],sc=new T.Scene();sc.background=sky
     fix(v){for(const [x,z,r] of ob){const dx=v.x-x,dz=v.z-z,d=Math.hypot(dx,dz),rr=r+.45;if(d<rr){const k=rr/(d||.01);v.x=x+dx*k;v.z=z+dz*k}}
       if(v.z<-10.2&&Math.abs(v.x)<2.6){if(Math.abs(v.x)>1.75)v.x=Math.sign(v.x)*(Math.abs(v.x)<2.1?1.75:2.65);if(v.z<-15.3)v.z=-15.3}
       const d=Math.hypot(v.x,v.z),m=R-3.2;if(d>m){v.x*=m/d;v.z*=m/d}return v}}}
-
-// ---- החדר ----
-export const ROOM={wall:['#8f7bff','#ffb38a','#8fd6c0','#8fc4ff','#ff9fc6','#ffe08a','#b9a3ff','#c9d3e0'],floor:['#e0b17c','#c98d5c','#f1e6d6','#9fb7d9','#d9a5c9','#a9cf9a'],items:['בלונים','דגל','אוהל','כדורסל','פסל כוכב','צמח']};
-export function makeHome(id,cfg){const th=TH[id],sc=new T.Scene();sc.background=skyTex(th.sky);sc.fog=null;lights(sc,th,9);const K=new Kit(),GK=new Kit();
-  const wall=ROOM.wall[cfg.w]||th.wall,fl=ROOM.floor[cfg.f]||'#e0b17c',wd=mix(wall,'#000000',.12),wl=mix(wall,'#ffffff',.65);const has=i=>(cfg.i>>i)&1;
-  K.add(rbox(6.4,.5,5.4,.08),mix(fl,'#000000',.25),[0,-.27,0]);for(let i=0;i<8;i++)K.add(G.b,i%2?fl:mix(fl,'#ffffff',.12),[-2.8+i*.8,-.01,0],[0,0,0],[.78,.05,5.36]);
-  K.add(rbox(6.4,3.9,.3,.08),wall,[0,1.9,-2.7]).add(G.b,wl,[0,.16,-2.52],[0,0,0],[6.3,.3,.06]);K.add(rbox(5.4,3.9,.3,.08),wd,[-3.2,1.9,0],[0,Math.PI/2,0]).add(G.b,wl,[-3.02,.16,0],[0,0,0],[.06,.3,5.3]);
-  // חלון
-  K.add(rbox(1.7,1.5,.16,.3),'#ffffff',[1.5,2.3,-2.55]);GK.add(rbox(1.42,1.22,.04,.22),id==='h3'?'#4a2aa0':'#9fdcff',[1.5,2.3,-2.45]);if(id==='h3')GK.add(G.s,'#ffb08a',[1.25,2.5,-2.43],[0,0,0],[.26,.26,.02]).add(G.sl,'#fff',[1.8,2.55,-2.42],[0,0,0],.035).add(G.sl,'#fff',[1.95,2.1,-2.42],[0,0,0],.03);else GK.add(G.s,'#ffe14a',[1.2,2.55,-2.43],[0,0,0],[.2,.2,.02]).add(G.s,'#7ccf5c',[1.55,1.85,-2.43],[0,0,0],[.6,.16,.02]);
-  K.add(G.b,'#ffffff',[1.5,2.3,-2.42],[0,0,0],[.06,1.3,.05]).add(G.b,'#ffffff',[1.5,2.3,-2.42],[0,0,0],[1.5,.06,.05]);
-  // מיטה
-  const bc=id==='h3'?'#4bc8c0':'#ff9a3d';K.add(rbox(1.7,.45,2.6,.1),'#fff6e6',[-2.1,.3,-1.2]).add(rbox(1.66,.34,1.75,.16),bc,[-2.1,.6,-.75]).add(rbox(1.2,.3,.6,.14),'#ffffff',[-2.1,.68,-2.05]).add(rbox(1.8,1.3,.2,.3),mix(bc,'#000000',.15),[-2.1,.65,-2.5]);
-  // מדף וספרים, מנורה, שטיח, תמונה
-  K.add(rbox(1.5,.1,.4,.03),'#fff6e6',[-.35,2.45,-2.4]);['#ff6b6b','#ffcf4a','#4aa8ff','#5fbf6a','#c77dff'].forEach((c,i)=>K.add(rbox(.13,.5-(i%3)*.06,.3,.02),c,[-.85+i*.155,2.74-(i%3)*.03,-2.4]));K.add(G.s,'#ffb13d',[.15,2.66,-2.38],[0,0,0],.17);
-  K.add(G.c,'#ffffff',[2.7,.03,-2.1],[0,0,0],[.28,.06,.28]).add(G.c,'#ffffff',[2.7,.8,-2.1],[0,0,0],[.04,1.6,.04]);GK.add(G.tap,'#ffeeb0',[2.7,1.75,-2.1],[0,0,0],[.38,.5,.38]);
-  const ru=id==='h3'?['#4b3aa8','#7f6af0','#5ef2d6']:['#ff9326','#fff1cf','#ffb547'];[1.45,1.25,.95].forEach((r,i)=>K.add(G.c,ru[i],[.3,.03+i*.012,.55],[0,0,0],[r,.03,r]));
-  // קישוטים שבוחרים
-  if(has(0))[['#ff6b8a',0,0],['#ffd34d',.3,.25],['#5ec8ff',-.25,.35]].forEach(([c,x,y])=>{K.add(G.c,'#ffffff',[-2.9+.35+x*.5,1.9+y*.4,.9],[0,0,x*.3],[.008,1.4,.008]).add(G.s,c,[-2.55+x,2.9+y*.6,.9],[0,0,0],[.26,.31,.26])});
-  if(has(1)){K.add(G.b,'#ffffff',[-3.01,3.2,1.1],[0,0,0],[.02,.02,2.6]);for(let i=0;i<6;i++)K.add(G.k4,['#ff6b6b','#ffd34d','#4aa8ff','#5fbf6a'][i%4],[-2.99,3,0+i*.44],[Math.PI,0,0],[.02,.4,.2])}
-  if(has(2)){K.add(new T.ConeGeometry(.95,1.7,6,1,true),(x,y,z)=>'#fff3da',[-2.1,.85,1.55],[0,.5,0]).add(new T.ConeGeometry(.97,1.72,6,1,true,0,1.05),'#ff8f6b',[-2.1,.86,1.55],[0,.55,0]).add(G.c,'#b07a4f',[-2.1,1.8,1.55],[0,0,0],[.03,.5,.03])}
-  if(has(3)){K.add(rbox(.95,.7,.06,.06),'#ffffff',[.2,3.35,-2.5]).add(G.t,'#ff6a2b',[.2,3.1,-2.2],[Math.PI/2,0,0],[.25,.25,.5]).add(G.s,'#ff8a3c',[1.35,.24,-1.7],[0,0,0],.24).add(G.t,'#3a2a2a',[1.35,.24,-1.7],[.4,.6,0],[.236,.236,.1])}
-  if(has(4)){K.add(rbox(.6,.5,.6,.06),'#ffffff',[.5,.25,-2.1]).add(G.star,'#ffcf3d',[.5,.98,-2.1],[0,.2,0],.45)}
-  if(has(5)){K.add(G.tap,'#e07a4f',[1.95,.28,-2.15],[Math.PI,0,0],[.3,.55,.3]);for(let i=0;i<7;i++){const a=i*.9;K.add(G.s,i%2?'#3fa552':'#57bf63',[1.95+Math.sin(a)*.22,.95+(i%3)*.14,-2.15+Math.cos(a)*.18],[Math.cos(a)*.5,0,-Math.sin(a)*.6],[.1,.42,.05])}}
-  // גרם המדרגות אל השער
-  const s1=th.stairs,s2=mix(s1,'#ffffff',.35);for(let i=0;i<7;i++)K.add(rbox(.62,.3+.0,2.2,.05),i%2?s1:s2,[3.5+i*.6,-.18-i*.36,.9]).add(G.b,mix(s1,'#000000',.2),[3.5+i*.6,-.6-i*.36,.9],[0,0,0],[.58,.7,2.1]);
-  K.add(rbox(3.2,.5,3.4,.1),s1,[8.9,-2.95,.9]);for(const z of [-.25,2.05])for(let i=0;i<4;i++)K.add(G.c,s2,[3.4+i*1.35,.35-i*.81,z],[0,0,0],[.05,1,.05]).add(G.sl,'#ffd34d',[3.4+i*1.35,.9-i*.81,z],[0,0,0],.1);
-  const m=new T.Mesh(K.build(),MAT);m.castShadow=m.receiveShadow=true;const g=new T.Mesh(GK.build(),GLOW);const p=makePortal(th);p.position.set(9.6,-2.75,.9);p.rotation.y=-.95;sc.add(m,g,p);
-  return{scene:sc,update:t=>{p.userData.spin.rotation.z=-t*1.1;p.userData.spin.scale.x=1+Math.sin(t*2)*.02},dispose(){m.geometry.dispose();g.geometry.dispose()}}}
-export function homeGround(x,z){if(x<3.2)return .02;const i=Math.min(Math.floor((x-3.2)/.6),7);return i>=7?-2.7:-.03-i*.36}
 
 // תיבת אוצר לחפש את המטמון, וטבעת לתופס
 export function chest(){const K=new Kit();K.add(rbox(.95,.5,.65,.07),'#b5713c',[0,.27,0]).add(G.c,'#c98448',[0,.52,0],[0,0,Math.PI/2],[.325,.93,.325]);for(const x of [-.33,0,.33])K.add(rbox(.09,.54,.69,.02),'#ffc933',[x,.27,0]).add(G.c,'#ffc933',[x,.52,0],[0,0,Math.PI/2],[.345,.09,.345]);K.add(rbox(.2,.22,.1,.04),'#ffe27a',[0,.46,.34]);K.add(G.star,'#ffe14a',[0,1.35,0],[0,0,0],.26);const m=new T.Mesh(K.build(),MAT);m.castShadow=true;return m}
