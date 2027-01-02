@@ -1,5 +1,6 @@
 // המשחקים הקטנים. כל משחק הוא פונקציה טהורה של המהלכים, כך ששני המסכים תמיד רואים אותו דבר
 import {rng} from './geo.js';
+import {CHESS} from './chess.js';
 const RPS=['✊','✋','✌️'],RN=['אבן','נייר','מספריים'];
 // סיבובים שבהם כולם בוחרים יחד: מחזיר את הסיבוב הנוכחי והאם מציגים עכשיו תוצאה
 function rounds(c,st,need,hold=1900){let d=0;while(need(d).every(s=>c.mv(d)[s]!=null)){d++;if(d>90)break}st.seen??=0;const rev=d>st.seen;if(rev&&!st.tm)st.tm=setTimeout(()=>{st.tm=null;st.seen++;c.draw()},hold);return{r:st.seen,rev}}
@@ -94,6 +95,7 @@ tug:{name:'משיכת חבל',icon:'💪',how:'לוחצים הכי מהר שאפ
  return{score:s,msg:'לוחצים מהר על הכפתור!',html:rope(0)+'<button class="fast tug">💪</button>',bind(el){const b=el.querySelector('.tug'),m=el.querySelector('.msg');if(st.go)b.textContent=st.c;b.onpointerdown=e=>{e.preventDefault();if(c.mv(r)[c.me]!=null||st.end===r)return;if(!st.go){st.go=performance.now();st.z=setTimeout(()=>{st.end=r;c.send(r,st.c)},5000)}st.c++;b.textContent=st.c;b.style.transform=`scale(${.94+(st.c%2)*.05})`;if(m)m.textContent='מושכים!'}}}},
  bot:(c,s)=>{const r=botRound(c,s);return r==null?null:[r,(c.kid?14:22)+Math.random()*16|0,5200]}}
 });
-export const ORDER={h3:['rps','math','dots','four','tug','find','ttt','hide','pair','fast','mem','ladder'],hadar:['rps','ladder','hide','find','four','mem','math','tug','ttt','fast','pair']};
+GAMES.chess=CHESS;
+export const ORDER={h3:['chess','rps','math','dots','four','tug','find','ttt','hide','pair','fast','mem','ladder'],hadar:['rps','ladder','hide','find','four','mem','math','tug','ttt','fast','pair']};
 // נקודות המשחק לזוג בכל ממד
 export const SPOTS={h3:['rps','math','dots','four','tug','find'],hadar:['rps','ladder','hide','find','four','mem']};

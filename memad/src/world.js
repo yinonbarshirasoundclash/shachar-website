@@ -145,3 +145,7 @@ export function makeHome(id,cfg){const th=TH[id],sc=new T.Scene();sc.background=
   const m=new T.Mesh(K.build(),MAT);m.castShadow=m.receiveShadow=true;const g=new T.Mesh(GK.build(),GLOW);const p=makePortal(th);p.position.set(9.6,-2.75,.9);p.rotation.y=-.95;sc.add(m,g,p);
   return{scene:sc,update:t=>{p.userData.spin.rotation.z=-t*1.1;p.userData.spin.scale.x=1+Math.sin(t*2)*.02},dispose(){m.geometry.dispose();g.geometry.dispose()}}}
 export function homeGround(x,z){if(x<3.2)return .02;const i=Math.min(Math.floor((x-3.2)/.6),7);return i>=7?-2.7:-.03-i*.36}
+
+// תיבת אוצר לחפש את המטמון, וטבעת לתופס
+export function chest(){const K=new Kit();K.add(rbox(.95,.5,.65,.07),'#b5713c',[0,.27,0]).add(G.c,'#c98448',[0,.52,0],[0,0,Math.PI/2],[.325,.93,.325]);for(const x of [-.33,0,.33])K.add(rbox(.09,.54,.69,.02),'#ffc933',[x,.27,0]).add(G.c,'#ffc933',[x,.52,0],[0,0,Math.PI/2],[.345,.09,.345]);K.add(rbox(.2,.22,.1,.04),'#ffe27a',[0,.46,.34]);K.add(G.star,'#ffe14a',[0,1.35,0],[0,0,0],.26);const m=new T.Mesh(K.build(),MAT);m.castShadow=true;return m}
+export function itRing(){const g=new T.Group(),m=new T.Mesh(new T.TorusGeometry(.85,.09,8,36),new T.MeshBasicMaterial({color:'#ff3b4e'}));m.rotation.x=Math.PI/2;m.position.y=.1;const a=new T.Mesh(new T.ConeGeometry(.2,.38,4),new T.MeshBasicMaterial({color:'#ff3b4e'}));a.rotation.x=Math.PI;a.name='a';g.add(m,a);return g}
